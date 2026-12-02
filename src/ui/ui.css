@@ -77,7 +77,8 @@
 .intro-box { padding: 20px 26px; border-radius: 14px; background: rgba(15, 22, 40, 0.85); border: 3px solid #1f2a33; text-align: center; }
 .intro-line { margin: 0; display: flex; align-items: center; gap: 12px; font-size: clamp(18px, 3vw, 26px); font-weight: 800; }
 .ending-screen {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 36px;
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: 9vh 16px 7vh; box-sizing: border-box;
 }
 .merry {
   font-size: clamp(42px, 9vw, 110px); font-weight: 900; letter-spacing: 0.06em; color: #fff; text-align: center;

@@ -102,7 +102,7 @@ export function createCutscene(game, { lights, screens }) {
   const hideout = new THREE.Vector3(b.minX + 3, 0, b.minZ + 4);
   const camFrom = { focus: game.focus.clone(), offset: game.cameraOffset.clone() };
   const camWide = { focus: new THREE.Vector3(cx, 0.5, cz), offset: game.cameraOffset.clone().multiplyScalar(1.35) };
-  const camClose = { focus: land.clone().add(new THREE.Vector3(2.2, 1.0, 2.4)), offset: game.cameraOffset.clone().multiplyScalar(0.42) };
+  const camClose = { focus: land.clone().add(new THREE.Vector3(2.2, 2.6, 2.4)), offset: game.cameraOffset.clone().multiplyScalar(0.42) };
   const focus = new THREE.Vector3();
   const offset = new THREE.Vector3();
 

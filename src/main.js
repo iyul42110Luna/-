@@ -137,3 +137,28 @@ if (params.has('ending')) {
 }
 if (params.has('sim')) game.fastForward(Number(params.get('sim')) || 0);
 if (params.has('shop')) dispatch('toggleShop');
+
+// ?fps shows a frame counter (for checking smoothness on a real laptop)
+if (params.has('fps')) {
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;right:8px;bottom:8px;font:bold 14px monospace;color:#fff;background:#0009;padding:2px 6px;border-radius:4px;z-index:9';
+  document.body.appendChild(el);
+  let frames = 0;
+  let since = performance.now();
+  const tick = () => {
+    frames++;
+    const now = performance.now();
+    if (now - since >= 1000) { el.textContent = `FPS ${Math.round((frames * 1000) / (now - since))}`; frames = 0; since = now; }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+// ?bench measures simulation cost per step right after 10 machines burst at once
+if (params.has('bench')) {
+  let n = 0;
+  for (const [id, m] of game.state.machines) if (!m.def.isCore && n++ < 10) game.burstMachine(id, { reward: false });
+  const t0 = performance.now();
+  game.fastForward(2);
+  document.body.dataset.bench = `${((performance.now() - t0) / 120).toFixed(3)}ms/step debris=${game.debris.items.length}`;
+}
