@@ -1,0 +1,108 @@
+import { describe, test, expect } from 'vitest';
+import * as THREE from 'three';
+import { attachCombat } from '../src/systems/combat.js';
+import { attachArsenal } from '../src/systems/arsenal.js';
+import { FACTORY } from '../src/world/factory.js';
+import { createWorldState } from '../src/world/zoneState.js';
+import { createInitialProgress, deriveStats, unlockWeapon } from '../src/state/progress.js';
+
+/** Fake game with real combat + arsenal. opts: {stars, unlockAll, zones} */
+function armed({ stars = 0, unlockAll = false, zones = 1 } = {}) {
+  const scene = new THREE.Scene();
+  let progress = { ...createInitialProgress(), stars };
+  if (unlockAll) progress = { ...progress, unlocked: { laser: true, cane: true, ornament: true } };
+  const toasts = [];
+  const pressed = new Set();
+  const game = {
+    scene,
+    factory: FACTORY,
+    blocks: { add: () => ({}), remove() {}, set() {}, flush() {} },
+    rudolph: { group: { position: new THREE.Vector3() }, face() {}, nod() {}, launchPoint: () => ({ x: 0, y: 1.9, z: 0 }) },
+    input: {
+      isFiring: () => false,
+      aimPoint: () => null,
+      takePressed(code) { const had = pressed.has(code); pressed.delete(code); return had; },
+    },
+    hooks: [],
+    time: 0,
+    progress,
+    stats: deriveStats(progress),
+    state: createWorldState(FACTORY, zones),
+    machineParts: new Map(),
+    gateParts: new Map(),
+    setProgress(p) { game.progress = p; game.stats = deriveStats(p); },
+    onProgress() {},
+    onModeEvent() {},
+  };
+  const effects = { explode() {}, shake() {}, pickups() {}, update() {} };
+  const hud = { toast(t) { toasts.push(t); } };
+  attachCombat(game, effects, hud);
+  attachArsenal(game, effects, hud);
+  game.resetCombat();
+  return { game, toasts, scene, press: (code) => pressed.add(code) };
+}
+
+/** Run every frame hook for `sec` seconds at 60 steps/s. */
+function step(game, sec) {
+  for (let i = 0; i < Math.round(sec * 60); i++) {
+    game.time += 1 / 60;
+    for (const h of game.hooks) h(1 / 60, game.time);
+  }
+}
+
+const alive = (game, id) => game.state.machines.get(id).alive;
+
+describe('arsenal: switching and the laser', () => {
+  test('laser bursts every machine along its line up to its length', () => {
+    const { game } = armed({ stars: 5 });
+    game.setProgress(unlockWeapon(game.progress, 'laser'));
+    expect(game.selectWeapon('laser')).toBe(true);
+    game.rudolph.group.position.set(-20, 0, -6);
+    expect(game.fireWeapon({ x: 0, z: -6 })).toBe(true); // length 12 -> reaches x = -8
+    expect([alive(game, 'packing-1'), alive(game, 'packing-3'), alive(game, 'packing-7')]).toEqual([false, false, false]);
+    expect(alive(game, 'packing-11')).toBe(true);
+  });
+
+  test('locked weapon cannot be selected and the player is told why', () => {
+    const { game, toasts } = armed();
+    expect(game.selectWeapon('cane')).toBe(false);
+    expect(game.weaponId).toBe('bomb');
+    expect(toasts.at(-1)).toContain('별 10개');
+  });
+
+  test('number keys switch weapons only while playing', () => {
+    const { game, press } = armed({ unlockAll: true });
+    game.firingEnabled = false;
+    press('Digit2');
+    step(game, 1 / 60);
+    expect(game.weaponId).toBe('bomb');
+    game.firingEnabled = true;
+    press('Digit2');
+    step(game, 1 / 60);
+    expect(game.weaponId).toBe('laser');
+  });
+
+  test('cooldown is per weapon', () => {
+    const { game } = armed({ unlockAll: true });
+    expect(game.fireWeapon({ x: -8, z: -1 })).toBe(true);
+    expect(game.fireWeapon({ x: -8, z: -1 })).toBe(false);
+    game.selectWeapon('laser');
+    expect(game.fireWeapon({ x: -8, z: -1 })).toBe(true);
+  });
+
+  test('a bomb already in the air still lands after switching weapons', () => {
+    const { game } = armed({ unlockAll: true });
+    game.fireWeapon({ x: -8, z: -1 }); // packing-8
+    game.selectWeapon('laser');
+    step(game, 0.75);
+    expect(alive(game, 'packing-8')).toBe(false);
+  });
+
+  test('a new game with weapons locked again falls back to the gift bomb', () => {
+    const { game } = armed({ unlockAll: true });
+    game.selectWeapon('ornament');
+    game.setProgress(createInitialProgress());
+    game.resetCombat();
+    expect(game.weaponId).toBe('bomb');
+  });
+});

@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'vitest';
 import * as THREE from 'three';
 import { attachCombat } from '../src/systems/combat.js';
+import { attachArsenal } from '../src/systems/arsenal.js';
 import { FACTORY } from '../src/world/factory.js';
 import { createWorldState } from '../src/world/zoneState.js';
 import { createInitialProgress, deriveStats } from '../src/state/progress.js';
@@ -31,8 +32,9 @@ function fakeGame(unlocked = 1) {
   const fx = [];
   const effects = { explode() { fx.push('explode'); }, shake() { fx.push('shake'); }, pickups() { fx.push('pickups'); }, update() {} };
   const hud = { toast(t) { toasts.push(t); } };
-  const combat = attachCombat(game, effects, hud);
-  combat.reset();
+  attachCombat(game, effects, hud);
+  attachArsenal(game, effects, hud);
+  game.resetCombat();
   return { game, events, toasts, saves, scene, fx };
 }
 
@@ -84,7 +86,7 @@ describe('quiet bursts and locked-zone feedback', () => {
     const target = FACTORY.zones[1].objects[0];
     game.firing = true;
     game.aim = { x: target.x, z: target.z };
-    for (let i = 0; i < 60; i++) { game.time += 1 / 60; game.hooks[0](1 / 60); }
+    for (let i = 0; i < 60; i++) { game.time += 1 / 60; for (const h of game.hooks) h(1 / 60); }
     expect(toasts).toContain('셔터가 열려야 부술 수 있다!');
     expect(game.state.machines.get(target.id).alive).toBe(true);
   });

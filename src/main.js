@@ -5,6 +5,8 @@ import { buyUpgrade, createInitialProgress } from './state/progress.js';
 import { zoneRatio } from './world/zoneState.js';
 import { nextMode } from './systems/modes.js';
 import { attachCombat } from './systems/combat.js';
+import { attachArsenal } from './systems/arsenal.js';
+import { weaponById } from './weapons/catalog.js';
 import { createEffects } from './render/effects.js';
 import { createCutscene } from './ending/cutscene.js';
 import { warmIcons } from './ui/icons.js';
@@ -38,6 +40,7 @@ const game = createGame({
 const hud = createHud(ui);
 const effects = createEffects(game.scene, game);
 attachCombat(game, effects, hud);
+attachArsenal(game, effects, hud);
 const shop = createShop(ui, {
   getProgress: () => game.progress,
   onBuy: (id) => {
@@ -107,7 +110,7 @@ game.hooks.push((dt) => {
     stars: game.progress.stars,
     zoneName: currentZone.name,
     ratio: zoneRatio(game.state, currentZone.index),
-    weaponName: '선물 폭탄',
+    weaponName: weaponById(game.weaponId).name,
   });
 });
 

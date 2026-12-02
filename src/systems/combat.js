@@ -1,9 +1,7 @@
 import * as THREE from 'three';
-import { createWeaponState, tryFire, bombTargets, bombArc, BOMB_FLIGHT_TIME } from '../weapons/giftBomb.js';
 import { createDebris, spawnBurst, stepDebris } from '../fx/debris.js';
-import { destroyMachine, machinesInRadius, updateUnlocks, footprint, isHittable, zoneIndexAt } from '../world/zoneState.js';
+import { destroyMachine, machinesInRadius, updateUnlocks, footprint, zoneIndexAt } from '../world/zoneState.js';
 import { rewardForMachine, addReward } from '../state/progress.js';
-import { makeGift } from '../render/factoryScene.js';
 
 const CORE_CLOSED_HINT = '덮개에 막혔다! 중앙 제어실을 70% 부수면 열린다.';
 const gateToast = (name) => `${name} 문이 열렸다!`;
@@ -11,14 +9,12 @@ const LOCKED_HINT = '셔터가 열려야 부술 수 있다!';
 const CORE_OPEN_TOAST = '메인 코어가 열렸다! 한 방이면 끝이다.';
 
 /**
- * Gift bomb firing, machine bursts, debris, rewards and the main core's cover.
- * Adds game.burstMachine(id, {reward}) and game.firingEnabled.
+ * Machine bursts, area blasts, debris, rewards and the main core's cover. Weapons live in arsenal.js.
+ * Adds game.burstMachine(id, {reward, fx}), game.blastAt(x, z, radius) and game.firingEnabled.
  */
 export function attachCombat(game, effects, hud) {
-  const { scene, blocks, rudolph, input } = game;
-  const ws = createWeaponState();
+  const { scene, blocks } = game;
   const debris = createDebris(2500);
-  const flights = [];
   let coreCover = null;
   // The core's glow light lives for the whole session; it is dimmed, never removed, because changing the
   // number of lights forces every material's shader to recompile (a visible hitch right at the climax).
@@ -130,13 +126,11 @@ export function attachCombat(game, effects, hud) {
     return true;
   }
 
-  function land(f) {
-    scene.remove(f.mesh);
-    const { x, z } = f.end;
+  /** Burst everything within `radius` of (x, z). Explains a miss on a locked zone or the covered core. */
+  function blastAt(x, z, radius) {
     effects.explode({ x, y: 0.3, z }, 0.35);
-    const hits = machinesInRadius(game.state, x, z, game.stats.bombRadius);
     let any = false;
-    for (const id of hits) any = burstMachine(id) || any;
+    for (const id of machinesInRadius(game.state, x, z, radius)) any = burstMachine(id) || any;
     if (!any && zoneIndexAt(game.state, x) >= game.state.unlocked && game.time - lastLockedHint > 3) {
       lastLockedHint = game.time;
       hud.toast(LOCKED_HINT);
@@ -145,55 +139,16 @@ export function attachCombat(game, effects, hud) {
       const f2 = footprint(coreDef());
       const dx = Math.max(f2.minX - x, 0, x - f2.maxX);
       const dz = Math.max(f2.minZ - z, 0, z - f2.maxZ);
-      if (Math.hypot(dx, dz) <= game.stats.bombRadius && game.time - lastClosedHint > 3) {
+      if (Math.hypot(dx, dz) <= radius && game.time - lastClosedHint > 3) {
         lastClosedHint = game.time;
         hud.toast(CORE_CLOSED_HINT);
       }
     }
-  }
-
-  function nearestTarget() {
-    const p = rudolph.group.position;
-    let best = null;
-    let bestD = Infinity;
-    for (const [, m] of game.state.machines) {
-      if (!isHittable(game.state, m)) continue;
-      const dd = Math.hypot(m.def.x - p.x, m.def.z - p.z);
-      if (dd < bestD) { bestD = dd; best = m.def; }
-    }
-    return best && { x: best.x, z: best.z };
+    return any;
   }
 
   function update(dt) {
     if (dt === 0) return;
-
-    const firing = game.firingEnabled && (game.autoplay || input.isFiring());
-    if (firing) {
-      const aim = game.autoplay ? nearestTarget() : input.aimPoint();
-      if (aim && tryFire(ws, game.time, game.stats.bombCooldown)) {
-        rudolph.face(aim.x, aim.z);
-        rudolph.nod();
-        const start = rudolph.launchPoint();
-        for (const t of bombTargets({ x: rudolph.group.position.x, z: rudolph.group.position.z }, aim, game.stats.bombCount)) {
-          const mesh = makeGift(scene, 0.55, 0xd32f2f);
-          mesh.position.set(start.x, start.y, start.z);
-          flights.push({ mesh, start, end: { x: t.x, y: 0.3, z: t.z }, t: 0 });
-        }
-      }
-    }
-
-    for (let i = flights.length - 1; i >= 0; i--) {
-      const f = flights[i];
-      f.t += dt / BOMB_FLIGHT_TIME;
-      const p = bombArc(f.start, f.end, f.t);
-      f.mesh.position.set(p.x, p.y, p.z);
-      f.mesh.rotation.x += dt * 10;
-      f.mesh.rotation.z += dt * 7;
-      if (f.t >= 1) {
-        flights.splice(i, 1);
-        land(f);
-      }
-    }
 
     for (const r of stepDebris(debris, dt, game.factory.bounds, { expire: !game.keepDebris })) blocks.remove(r.handle);
     for (const p of debris.items) blocks.set(p.handle, { x: p.x, y: p.y, z: p.z, rx: p.rx, ry: p.ry, rz: p.rz, scale: p.scale });
@@ -203,15 +158,13 @@ export function attachCombat(game, effects, hud) {
   }
 
   function reset() {
-    for (const f of flights) scene.remove(f.mesh);
-    flights.length = 0;
     for (const p of debris.items) blocks.remove(p.handle);
     debris.items.length = 0;
-    ws.lastFire = -Infinity;
     buildCoreCover();
   }
 
   game.burstMachine = burstMachine;
+  game.blastAt = blastAt;
   game.resetCombat = reset;
   game.debris = debris;
   game.hooks.push(update);
