@@ -31,6 +31,11 @@ export function loadProgress(storage = defaultStorage()) {
       if (isCount(v)) p.upgrades[id] = Math.min(Math.floor(v), def.maxLevel);
     }
   }
+  if (raw.unlocked && typeof raw.unlocked === 'object') {
+    for (const id of Object.keys(p.unlocked)) {
+      if (typeof raw.unlocked[id] === 'boolean') p.unlocked[id] = raw.unlocked[id];
+    }
+  }
   return p;
 }
 

@@ -67,7 +67,7 @@ describe('odd values are sanitized', () => {
     const q = loadProgress(st);
     expect(q.gears).toBe(0);
     expect(q.stars).toBe(0);
-    expect(q.upgrades).toEqual({ bombRange: 5, bombRate: 2, bombCount: 0, moveSpeed: 0, gearYield: 0 });
+    expect(q.upgrades).toEqual({ ...createInitialProgress().upgrades, bombRange: 5, bombRate: 2 });
     expect(q.endingSeen).toBe(false);
   });
 });
