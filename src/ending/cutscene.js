@@ -100,7 +100,9 @@ export function createCutscene(game, { lights, screens, effects }) {
   sleigh.visible = false;
   scene.add(sleigh);
 
-  const rudolphFrom = rudolph.group.position.clone();
+  // If Rudolph threw the final bomb from another zone, he slips into the control room off-camera.
+  const inControlRoom = rudolph.group.position.x >= b.minX;
+  const rudolphFrom = inControlRoom ? rudolph.group.position.clone() : new THREE.Vector3(b.minX + 3, 0, b.minZ + 4);
   const hideout = new THREE.Vector3(b.minX + 3, 0, b.minZ + 4);
   const camFrom = { focus: game.focus.clone(), offset: game.cameraOffset.clone() };
   const camWide = { focus: new THREE.Vector3(cx, 0.5, cz), offset: game.cameraOffset.clone().multiplyScalar(1.35) };
@@ -113,10 +115,9 @@ export function createCutscene(game, { lights, screens, effects }) {
   game.keepDebris = true;
   game.cameraOverride = (dt) => {
     const phase = phaseAt(t);
-    if (phase === 'collapse') {
-      focus.copy(camFrom.focus); offset.copy(camFrom.offset);
-    } else if (phase === 'dusk' || phase === 'sleighArrives') {
-      const k = smooth(Math.min((t - 4) / 2.5, 1));
+    if (phase === 'collapse' || phase === 'dusk' || phase === 'sleighArrives') {
+      // fly straight to the control room so the chain reaction is on screen wherever Rudolph stood
+      const k = smooth(Math.min(t / 1.2, 1));
       focus.lerpVectors(camFrom.focus, camWide.focus, k);
       offset.lerpVectors(camFrom.offset, camWide.offset, k);
     } else {
