@@ -158,7 +158,7 @@ export function attachCombat(game, effects, hud) {
       }
     }
 
-    for (const r of stepDebris(debris, dt, game.zone.bounds)) blocks.remove(r.handle);
+    for (const r of stepDebris(debris, dt, game.zone.bounds, { expire: !game.keepDebris })) blocks.remove(r.handle);
     for (const p of debris.items) blocks.set(p.handle, { x: p.x, y: p.y, z: p.z, rx: p.rx, ry: p.ry, rz: p.rz, scale: p.scale });
 
     if (coreLight) coreLight.intensity = 5 + Math.sin(game.time * 5) * 2.5;

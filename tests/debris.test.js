@@ -56,6 +56,15 @@ describe('stepDebris', () => {
     expect(sys.items[0].x).toBeLessThanOrEqual(ZONE1.bounds.maxX);
   });
 
+  test('with expire off (the ending ruins), settled pieces stay', () => {
+    const sys = createDebris();
+    sys.items.push({ x: 0, y: 0.24, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, scale: 1, rest: 0, handle: 9 });
+    const gone = [];
+    for (let t = 0; t < 30; t += 0.05) gone.push(...stepDebris(sys, 0.05, ZONE1.bounds, { expire: false }));
+    expect(gone).toEqual([]);
+    expect(sys.items[0].scale).toBe(1);
+  });
+
   test('settled pieces shrink away about 4.5s after coming to rest', () => {
     const sys = createDebris();
     sys.items.push({ x: 0, y: 0.24, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, scale: 1, rest: 0, handle: 9 });

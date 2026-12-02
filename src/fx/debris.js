@@ -43,8 +43,11 @@ export function spawnBurst(sys, blocks, center, rng = Math.random) {
   return over > 0 ? sys.items.splice(0, over) : [];
 }
 
-/** @returns {Debris[]} pieces removed this step */
-export function stepDebris(sys, dt, bounds) {
+/**
+ * @param {{expire?: boolean}} [opts] expire:false keeps settled pieces forever (ending ruins)
+ * @returns {Debris[]} pieces removed this step
+ */
+export function stepDebris(sys, dt, bounds, { expire = true } = {}) {
   const removed = [];
   const keep = [];
   for (const p of sys.items) {
@@ -72,7 +75,7 @@ export function stepDebris(sys, dt, bounds) {
     if (p.z > bounds.maxZ) { p.z = bounds.maxZ; p.vz = -Math.abs(p.vz) * 0.4; }
 
     if (onFloor && Math.hypot(p.vx, p.vy, p.vz) < REST_SPEED) p.rest += dt;
-    if (p.rest > REST_DELAY) p.scale -= dt / SHRINK_TIME;
+    if (expire && p.rest > REST_DELAY) p.scale -= dt / SHRINK_TIME;
 
     if (p.scale <= 0.001) removed.push(p);
     else keep.push(p);

@@ -38,6 +38,7 @@ export function createGame({ container, progress, onProgress = () => {}, onModeE
 
   const game = {
     renderer, scene, camera, input, rudolph, blocks, zone,
+    lights: factory,
     progress,
     stats: deriveStats(progress),
     state: null,

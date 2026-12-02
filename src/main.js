@@ -1,21 +1,26 @@
 import './ui/ui.css';
 import { createGame } from './game.js';
-import { loadProgress, saveProgress } from './state/save.js';
-import { buyUpgrade } from './state/progress.js';
+import { loadProgress, saveProgress, hasSave, clearSave } from './state/save.js';
+import { buyUpgrade, createInitialProgress } from './state/progress.js';
 import { destructionRatio } from './world/zoneState.js';
 import { nextMode } from './systems/modes.js';
 import { attachCombat } from './systems/combat.js';
 import { createEffects } from './render/effects.js';
+import { createCutscene } from './ending/cutscene.js';
 import { warmIcons } from './ui/icons.js';
 import { createHud } from './ui/hud.js';
 import { createShop } from './ui/shop.js';
+import { createScreens } from './ui/screens.js';
 
+const NEW_GAME_CONFIRM = '저장된 진행을 지우고 처음부터 할까요?';
 const params = new URLSearchParams(location.search);
 const ui = document.getElementById('ui');
 warmIcons();
 
-let mode = 'playing';
+/** @type {import('./systems/modes.js').Mode} */
+let mode = 'title';
 let lastSave = 0;
+let cutscene = null;
 
 function persist(progress, force = false) {
   const now = performance.now();
@@ -45,21 +50,58 @@ const shop = createShop(ui, {
   },
   onClose: () => dispatch('toggleShop'),
 });
+const screens = createScreens(ui, {
+  onNew() {
+    if (hasSave() && !confirm(NEW_GAME_CONFIRM)) return;
+    clearSave();
+    game.setProgress(createInitialProgress());
+    game.reset();
+    dispatch('start');
+  },
+  onContinue() {
+    game.setProgress(loadProgress());
+    game.reset();
+    dispatch('start');
+    dispatch('introDone');
+  },
+  onIntroDone: () => dispatch('introDone'),
+  onToTitle: () => dispatch('toTitle'),
+});
 
-function enter(m) {
+function enter(m, from) {
   mode = m;
-  game.setPaused(m !== 'playing');
+  game.setPaused(m === 'title' || m === 'shop');
+  game.controlsEnabled = m === 'playing';
+  game.firingEnabled = m === 'playing';
+  hud.show(m === 'intro' || m === 'playing' || m === 'shop');
   if (m === 'shop') shop.open();
   else shop.close();
+
+  if (m === 'title') {
+    if (cutscene) { cutscene.dispose(); cutscene = null; }
+    if (from === 'ended') game.reset();
+    screens.showTitle({ canContinue: hasSave() });
+  } else if (m === 'intro') {
+    screens.showIntro();
+  } else if (m === 'playing' && from === 'intro') {
+    screens.hideAll();
+  } else if (m === 'ending') {
+    screens.hideAll();
+    cutscene = createCutscene(game, { lights: game.lights, screens });
+  } else if (m === 'ended') {
+    game.setProgress({ ...game.progress, endingSeen: true });
+    persist(game.progress, true);
+  }
 }
 
 function dispatch(event) {
   const m = nextMode(mode, event);
-  if (m !== mode) enter(m);
+  if (m !== mode) enter(m, mode);
 }
 
-game.hooks.push(() => {
+game.hooks.push((dt) => {
   if (game.input.takePressed('KeyE')) dispatch('toggleShop');
+  if (cutscene && mode === 'ending' && cutscene.update(dt)) dispatch('endingDone');
   hud.update({
     gears: game.progress.gears,
     stars: game.progress.stars,
@@ -72,8 +114,26 @@ game.hooks.push(() => {
 addEventListener('visibilitychange', () => { if (document.hidden) persist(game.progress, true); });
 addEventListener('pagehide', () => persist(game.progress, true));
 
-game.autoplay = params.has('autoplay');
 game.start();
-enter('playing');
+enter('title');
+
+// ---- dev-only URL flags (used for headless screenshots) ----
+// ?play skips the title, ?autoplay fires at the nearest machine, ?ending jumps to the ending,
+// ?sim=<seconds> fast-forwards the simulation, ?shop opens the shop.
+if (params.has('play') || params.has('autoplay') || params.has('ending')) {
+  dispatch('start');
+  dispatch('introDone');
+  screens.hideAll();
+}
+game.autoplay = params.has('autoplay');
+if (params.has('ending')) {
+  // follow the real path: wreck machines until the core cover opens, then hit the core
+  for (const [id, m] of game.state.machines) {
+    if (game.state.coreOpen) break;
+    if (!m.def.isCore) game.burstMachine(id, { reward: false });
+  }
+  game.fastForward(1.5);
+  game.burstMachine('core', { reward: false });
+}
 if (params.has('sim')) game.fastForward(Number(params.get('sim')) || 0);
 if (params.has('shop')) dispatch('toggleShop');
