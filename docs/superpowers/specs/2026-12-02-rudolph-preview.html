@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D 시점 시안</title>
+<style>
+  body { margin:0; padding:16px; background:var(--background,#fff); color:var(--foreground,#171717); font-family:var(--font-sans,system-ui,sans-serif); }
+  h2 { margin:0 0 4px; font-size:18px; }
+  .sub { margin:0 0 16px; color:var(--muted-foreground,#666); font-size:13px; line-height:1.5; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; }
+  .card { border:1px solid var(--border,#ddd); border-radius:10px; overflow:hidden; background:var(--card,#fff); color:var(--card-foreground,#171717); }
+  .card.rec { border:2px solid var(--primary,#2563eb); }
+  .stage { position:relative; height:300px; cursor:pointer; background:#1b2440; }
+  .stage canvas { display:block; }
+  .hud { position:absolute; top:8px; left:10px; right:10px; display:flex; justify-content:space-between; font:bold 13px sans-serif; color:#fff; text-shadow:0 1px 3px #000; pointer-events:none; }
+  .hint { position:absolute; bottom:8px; left:0; right:0; text-align:center; font:12px sans-serif; color:#fffc; text-shadow:0 1px 3px #000; pointer-events:none; }
+  .body { padding:10px 12px 12px; }
+  .body h3 { margin:0 0 6px; font-size:15px; }
+  .body p { margin:0; font-size:13px; line-height:1.5; color:var(--muted-foreground,#555); }
+  .tag { display:inline-block; font-size:11px; padding:2px 6px; border-radius:4px; background:var(--primary,#2563eb); color:var(--primary-foreground,#fff); margin-left:6px; vertical-align:middle; }
+  .err { padding:20px; color:#fff; font:13px sans-serif; }
+</style>
+</head>
+<body>
+<h2>"약간 3D 느낌"을 실제 3D로 만들어 봤어요</h2>
+<p class="sub">기계가 전부 작은 블록으로 되어 있어서, 선물 폭탄이 터지면 블록이 사방으로 튀고 바닥에 굴러요. 저절로 던지기도 하고, 화면을 클릭해도 던져요. 두 화면은 카메라 위치만 달라요.</p>
+
+<div class="cards">
+  <div class="card rec">
+    <div class="stage" id="s1"><div class="hud"><span>⚙️ <b class="g">0</b></span><span>포장 라인</span></div><div class="hint">클릭하면 🎁 선물 폭탄</div></div>
+    <div class="body">
+      <h3>A. 비스듬히 내려다보는 3D (쿼터뷰)<span class="tag">추천</span></h3>
+      <p>공장 바닥이 넓게 보여서 어디로 날아가고 무너지는지 한눈에 들어와요. 장난감 블록 같은 귀여운 느낌이에요.</p>
+    </div>
+  </div>
+  <div class="card">
+    <div class="stage" id="s2"><div class="hud"><span>⚙️ <b class="g">0</b></span><span>포장 라인</span></div><div class="hint">클릭하면 🎁 선물 폭탄</div></div>
+    <div class="body">
+      <h3>B. 옆에서 보는 3D (2.5D 사이드뷰)</h3>
+      <p>아까 A안(단면도)을 3D로 만든 버전이에요. 무너지는 높이감은 크지만, 앞뒤로 흩어지는 파편은 덜 보여요.</p>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const rand = (a, b) => a + Math.random() * (b - a);
+
+function createDemo(container, mode) {
+  const H = 300;
+  let W = container.clientWidth;
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(W, H);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  container.prepend(renderer.domElement);
+  const gearEl = container.querySelector('.g');
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x1b2440);
+
+  const camera = new THREE.PerspectiveCamera(mode === 'quarter' ? 34 : 36, W / H, 0.1, 100);
+  if (mode === 'quarter') camera.position.set(15, 13, 16);
+  else camera.position.set(-0.5, 4.5, 21);
+  const lookAt = mode === 'quarter' ? new THREE.Vector3(-0.5, 0.5, 0) : new THREE.Vector3(-1.3, 2.6, 0);
+  camera.lookAt(lookAt);
+  const camBase = camera.position.clone();
+
+  scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a4256, 1.1));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(7, 15, 9);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14 });
+  scene.add(sun);
+  const flash = new THREE.PointLight(0xffb74d, 0, 16, 1.5);
+  scene.add(flash);
+
+  const matCache = {};
+  const mat = (color, emissive = 0) => {
+    const k = color + ':' + emissive;
+    return matCache[k] || (matCache[k] = new THREE.MeshStandardMaterial({ color, roughness: 0.7, emissive: emissive ? color : 0x000000, emissiveIntensity: emissive }));
+  };
+  const box = (w, h, d, color, x, y, z, parent = scene, emissive = 0) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, emissive));
+    m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+    parent.add(m); return m;
+  };
+
+  // floor + grid + wall
+  const floor = box(24, 0.4, 14, 0x8e9aab, 0, -0.2, 0);
+  floor.castShadow = false;
+  const grid = new THREE.GridHelper(24, 24, 0x6f7b8c, 0x6f7b8c);
+  grid.scale.z = 14 / 24; grid.position.y = 0.01; scene.add(grid);
+  box(24, 9, 0.4, 0x6b3f36, 0, 4.5, -7);
+  // sign
+  const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = '#b71c1c'; g.fillRect(0, 0, 512, 96);
+  g.strokeStyle = '#ffd54f'; g.lineWidth = 6; g.strokeRect(6, 6, 500, 84);
+  g.fillStyle = '#fff'; g.font = 'bold 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('SANTA GIFT FACTORY', 256, 50);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.5), new THREE.MeshBasicMaterial({ map: tex }));
+  sign.position.set(0, 6.3, -6.78); scene.add(sign);
+  // blinking garland lights
+  const bulbs = [];
+  const bulbColors = [0xff3b3b, 0x3bff6b, 0xffd23b, 0x3bb7ff];
+  for (let i = 0; i < 22; i++) {
+    const col = bulbColors[i % 4];
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1 }));
+    m.position.set(-11 + i * 1.05, 7.8 + Math.sin(i * 0.9) * 0.15, -6.7);
+    scene.add(m); bulbs.push(m);
+  }
+
+  // conveyor with gifts
+  box(15, 0.45, 1.7, 0x2b2b2b, -0.5, 1.0, -4.2);
+  for (const x of [-7, -2.5, 2, 6.5]) box(0.3, 0.8, 1.2, 0x555555, x, 0.4, -4.2);
+  const makeGift = (s, color, parent) => {
+    const grp = new THREE.Group();
+    box(s, s, s, color, 0, 0, 0, grp);
+    box(s * 1.02, s * 1.02, s * 0.18, 0xffd54f, 0, 0, 0, grp);
+    box(s * 0.18, s * 1.02, s * 1.02, 0xffd54f, 0, 0, 0, grp);
+    parent.add(grp); return grp;
+  };
+  const beltGifts = [];
+  const giftColors = [0xd32f2f, 0x2e7d32, 0x1565c0, 0x8e24aa];
+  for (let i = 0; i < 6; i++) {
+    const gft = makeGift(0.7, giftColors[i % 4], scene);
+    gft.position.set(-7.5 + i * 2.5, 1.58, -4.2);
+    beltGifts.push(gft);
+  }
+
+  // Rudolph
+  const rudolph = new THREE.Group();
+  const brown = 0x8d5524, dark = 0x5d3a1a, tan = 0xd7b98e;
+  box(1.7, 0.9, 0.85, brown, 0, 1.35, 0, rudolph);
+  for (const [x, z] of [[-0.6, -0.25], [-0.6, 0.25], [0.6, -0.25], [0.6, 0.25]]) box(0.24, 0.95, 0.24, dark, x, 0.47, z, rudolph);
+  box(0.45, 0.6, 0.5, brown, 0.85, 1.95, 0, rudolph);
+  const head = new THREE.Group(); head.position.set(1.05, 2.35, 0); rudolph.add(head);
+  box(0.7, 0.62, 0.62, brown, 0, 0, 0, head);
+  box(0.45, 0.36, 0.44, tan, 0.48, -0.1, 0, head);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), new THREE.MeshStandardMaterial({ color: 0xff1a1a, emissive: 0xff1a1a, emissiveIntensity: 1.6 }));
+  nose.position.set(0.74, -0.05, 0); head.add(nose);
+  box(0.08, 0.12, 0.08, 0x111111, 0.3, 0.12, 0.29, head); box(0.08, 0.12, 0.08, 0x111111, 0.3, 0.12, -0.29, head);
+  for (const z of [-0.22, 0.22]) {
+    box(0.1, 0.6, 0.1, tan, -0.1, 0.55, z, head);
+    box(0.4, 0.1, 0.1, tan, 0.05, 0.75, z, head);
+    box(0.1, 0.3, 0.1, tan, -0.25, 0.75, z, head);
+  }
+  box(0.2, 0.2, 0.2, tan, -0.95, 1.6, 0, rudolph);
+  const noseLight = new THREE.PointLight(0xff2020, 3, 3, 2); noseLight.position.set(0.8, 0, 0); head.add(noseLight);
+  rudolph.position.set(-8.5, 0, 2);
+  scene.add(rudolph);
+
+  // machines made of blocks
+  const cubeGeo = new THREE.BoxGeometry(0.48, 0.48, 0.48);
+  const machineDefs = [
+    { x: -3.5, z: 0.8, nx: 4, ny: 5, nz: 3, accent: 0xc62828 },
+    { x: 1.5, z: 2.2, nx: 5, ny: 4, nz: 3, accent: 0x2e7d32 },
+    { x: 6.0, z: -0.2, nx: 3, ny: 7, nz: 3, accent: 0xc62828 },
+  ];
+  let machines = [];
+  const debris = [];
+  function buildMachines() {
+    for (const d of debris) scene.remove(d.mesh);
+    debris.length = 0;
+    for (const m of machines) for (const cube of m.cubes) scene.remove(cube);
+    machines = machineDefs.map(def => {
+      const cubes = [];
+      for (let i = 0; i < def.nx; i++) for (let j = 0; j < def.ny; j++) for (let k = 0; k < def.nz; k++) {
+        let color = (i + j + k) % 2 ? 0x90a4ae : 0x7d919c, em = 0;
+        if (j === def.ny - 1 && (i + k) % 2 === 0) color = def.accent;
+        else if (j === Math.floor(def.ny / 2) && k === def.nz - 1 && i % 2 === 1) { color = 0xffd54f; em = 0.6; }
+        const m = new THREE.Mesh(cubeGeo, mat(color, em));
+        m.position.set(def.x + (i - (def.nx - 1) / 2) * 0.5, 0.25 + j * 0.5, def.z + (k - (def.nz - 1) / 2) * 0.5);
+        m.castShadow = true; m.receiveShadow = true;
+        scene.add(m); cubes.push(m);
+      }
+      return { cubes, center: new THREE.Vector3(def.x, def.ny * 0.25, def.z), alive: true };
+    });
+  }
+  buildMachines();
+
+  // confetti
+  const confGeo = new THREE.PlaneGeometry(0.14, 0.24);
+  const confMats = [0xff3b3b, 0x2ecc71, 0xffd54f, 0xffffff].map(c => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+  const confetti = [];
+
+  let gears = 0, bomb = null, shake = 0, autoT = 1.0, rebuildT = -1, nod = 0;
+
+  function throwBomb() {
+    if (bomb) return;
+    const target = machines.find(m => m.alive);
+    if (!target) return;
+    const mesh = makeGift(0.55, 0xd32f2f, scene);
+    const start = rudolph.position.clone().add(new THREE.Vector3(1.8, 2.6, 0));
+    bomb = { mesh, start, target, t: 0 };
+    mesh.position.copy(start);
+    nod = 0.3;
+  }
+
+  function explode(m) {
+    m.alive = false;
+    const cpos = m.center;
+    for (const cube of m.cubes) {
+      const dir = cube.position.clone().sub(cpos); dir.y = Math.max(dir.y, 0.1); dir.normalize();
+      debris.push({
+        mesh: cube,
+        v: dir.multiplyScalar(rand(4, 10)).add(new THREE.Vector3(0, rand(4, 10), 0)),
+        w: new THREE.Vector3(rand(-9, 9), rand(-9, 9), rand(-9, 9)),
+      });
+    }
+    gears += m.cubes.length * 3;
+    m.cubes = [];
+    for (let i = 0; i < 110; i++) {
+      const p = new THREE.Mesh(confGeo, confMats[i % 4]);
+      p.position.copy(cpos).add(new THREE.Vector3(0, 0.5, 0));
+      const v = new THREE.Vector3(rand(-1, 1), rand(0.2, 1.4), rand(-1, 1)).normalize().multiplyScalar(rand(4, 11));
+      scene.add(p);
+      confetti.push({ mesh: p, v, w: new THREE.Vector3(rand(-8, 8), rand(-8, 8), 0), life: rand(2.2, 3.4) });
+    }
+    flash.position.copy(cpos).add(new THREE.Vector3(0, 1.5, 1));
+    flash.intensity = 90;
+    shake = 0.4;
+    gearEl.textContent = gears.toLocaleString();
+    if (!machines.some(x => x.alive)) rebuildT = 3.2;
+  }
+
+  container.addEventListener('pointerdown', () => { throwBomb(); autoT = 3.5; });
+
+  const clock = new THREE.Clock();
+  function frame() {
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const t = clock.elapsedTime;
+
+    for (const gft of beltGifts) { gft.position.x += dt * 1.6; if (gft.position.x > 7) gft.position.x = -8; }
+    bulbs.forEach((b, i) => { b.material.emissiveIntensity = 0.4 + 1.2 * (0.5 + 0.5 * Math.sin(t * 4 + i * 1.7)); });
+
+    rudolph.position.y = Math.abs(Math.sin(t * 3)) * 0.08;
+    nod = Math.max(0, nod - dt);
+    head.rotation.z = -Math.sin(nod / 0.3 * Math.PI) * 0.5;
+    noseLight.intensity = 2.5 + Math.sin(t * 6) * 1;
+
+    autoT -= dt;
+    if (autoT <= 0) { throwBomb(); autoT = 2.6; }
+
+    if (bomb) {
+      bomb.t += dt / 0.7;
+      const k = Math.min(bomb.t, 1);
+      const end = bomb.target.center;
+      bomb.mesh.position.lerpVectors(bomb.start, end, k);
+      bomb.mesh.position.y += 4 * 3.2 * k * (1 - k);
+      bomb.mesh.rotation.x += dt * 10; bomb.mesh.rotation.z += dt * 7;
+      if (bomb.t >= 1) { scene.remove(bomb.mesh); explode(bomb.target); bomb = null; }
+    }
+
+    for (const d of debris) {
+      const p = d.mesh.position;
+      d.v.y -= 22 * dt;
+      p.addScaledVector(d.v, dt);
+      d.mesh.rotation.x += d.w.x * dt; d.mesh.rotation.y += d.w.y * dt; d.mesh.rotation.z += d.w.z * dt;
+      if (p.y < 0.24) { p.y = 0.24; d.v.y *= -0.35; d.v.x *= 0.75; d.v.z *= 0.75; d.w.multiplyScalar(0.7); }
+      if (p.z < -6.5) { p.z = -6.5; d.v.z = Math.abs(d.v.z) * 0.4; }
+    }
+    for (let i = confetti.length - 1; i >= 0; i--) {
+      const cf = confetti[i];
+      cf.v.y -= 7 * dt; cf.v.multiplyScalar(1 - 1.6 * dt);
+      cf.mesh.position.addScaledVector(cf.v, dt);
+      cf.mesh.rotation.x += cf.w.x * dt; cf.mesh.rotation.y += cf.w.y * dt;
+      if (cf.mesh.position.y < 0.03) { cf.mesh.position.y = 0.03; cf.v.set(0, 0, 0); cf.w.set(0, 0, 0); }
+      cf.life -= dt;
+      if (cf.life <= 0) { scene.remove(cf.mesh); confetti.splice(i, 1); }
+    }
+
+    flash.intensity *= Math.pow(0.02, dt);
+    if (shake > 0) {
+      shake -= dt;
+      const s = Math.max(shake, 0) * 0.6;
+      camera.position.set(camBase.x + rand(-s, s), camBase.y + rand(-s, s), camBase.z + rand(-s, s));
+    } else camera.position.copy(camBase);
+    camera.lookAt(lookAt);
+
+    if (rebuildT > 0) { rebuildT -= dt; if (rebuildT <= 0) buildMachines(); }
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  frame();
+
+  addEventListener('resize', () => {
+    W = container.clientWidth;
+    renderer.setSize(W, H);
+    camera.aspect = W / H; camera.updateProjectionMatrix();
+  });
+}
+
+try {
+  createDemo(document.getElementById('s1'), 'quarter');
+  createDemo(document.getElementById('s2'), 'side');
+} catch (e) {
+  for (const id of ['s1', 's2']) document.getElementById(id).innerHTML = '<div class="err">3D를 불러오지 못했어요: ' + e.message + '</div>';
+}
+</script>
+</body>
+</html>
