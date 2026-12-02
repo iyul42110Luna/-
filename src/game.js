@@ -76,7 +76,7 @@ export function createGame({ container, progress, onProgress = () => {}, onModeE
     camera.updateProjectionMatrix();
   }
 
-  game.reset = () => { buildMachines(); resetRudolph(); };
+  game.reset = () => { buildMachines(); resetRudolph(); game.resetCombat?.(); };
   game.setProgress = (p) => { game.progress = p; game.stats = deriveStats(p); };
   game.setPaused = (v) => { game.paused = v; if (v) input.stopFiring(); };
   game.cameraOffset = CAM_OFFSET;
@@ -84,7 +84,13 @@ export function createGame({ container, progress, onProgress = () => {}, onModeE
 
   const clock = new THREE.Clock();
   function frame() {
-    const dt = clampDt(clock.getDelta());
+    step(clampDt(clock.getDelta()));
+    blocks.flush();
+    renderer.render(scene, camera);
+  }
+
+  /** Advance the simulation by dt seconds (no rendering). */
+  function step(dt) {
     game.time += dt;
     const t = game.time;
 
@@ -109,10 +115,12 @@ export function createGame({ container, progress, onProgress = () => {}, onModeE
       camera.position.copy(game.focus).add(CAM_OFFSET).add(game.shakeOffset);
       camera.lookAt(game.focus);
     }
-
-    blocks.flush();
-    renderer.render(scene, camera);
   }
+
+  /** Dev helper (?sim=seconds): run the simulation ahead at 60 steps/s so headless screenshots show later moments. */
+  game.fastForward = (seconds) => {
+    for (let i = 0; i < Math.round(seconds * 60); i++) step(1 / 60);
+  };
 
   game.start = () => {
     addEventListener('resize', resize);
