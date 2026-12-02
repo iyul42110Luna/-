@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { createWeaponState, tryFire, bombTargets, bombArc, BOMB_FLIGHT_TIME } from '../weapons/giftBomb.js';
 import { createDebris, spawnBurst, stepDebris } from '../fx/debris.js';
-import { destroyMachine, machinesInRadius, updateUnlocks, footprint, isHittable } from '../world/zoneState.js';
+import { destroyMachine, machinesInRadius, updateUnlocks, footprint, isHittable, zoneIndexAt } from '../world/zoneState.js';
 import { rewardForMachine, addReward } from '../state/progress.js';
 import { makeGift } from '../render/factoryScene.js';
 
 const CORE_CLOSED_HINT = '덮개에 막혔다! 중앙 제어실을 70% 부수면 열린다.';
 const gateToast = (name) => `${name} 문이 열렸다!`;
+const LOCKED_HINT = '셔터가 열려야 부술 수 있다!';
 const CORE_OPEN_TOAST = '메인 코어가 열렸다! 한 방이면 끝이다.';
 
 /**
@@ -25,6 +26,7 @@ export function attachCombat(game, effects, hud) {
   scene.add(coreLight);
   let coreLit = false;
   let lastClosedHint = -Infinity;
+  let lastLockedHint = -Infinity;
   game.firingEnabled = true;
 
   function coreDef() {
@@ -92,7 +94,8 @@ export function attachCombat(game, effects, hud) {
     game.onProgress(game.progress, 'unlock');
   }
 
-  function burstMachine(id, { reward = true } = {}) {
+  /** fx:false bursts without flash/shake/pickups (used for off-screen wreckage in the ending). */
+  function burstMachine(id, { reward = true, fx = true } = {}) {
     if (!destroyMachine(game.state, id)) return false;
     const m = game.state.machines.get(id);
     const d = m.def;
@@ -101,14 +104,18 @@ export function attachCombat(game, effects, hud) {
     const center = { x: d.x, y: d.ny * 0.25, z: d.z };
     for (const r of spawnBurst(debris, parts, center)) blocks.remove(r.handle);
     const size = m.blockCount / 60;
-    effects.explode(center, Math.min(0.6 + size * 0.4, 1.5));
-    effects.shake(Math.min(0.25 + size * 0.15, 0.6));
+    if (fx) {
+      effects.explode(center, Math.min(0.6 + size * 0.4, 1.5));
+      effects.shake(Math.min(0.25 + size * 0.15, 0.6));
+    }
     if (reward) {
       const r = rewardForMachine(m.blockCount, game.stats.gearMult);
       game.setProgress(addReward(game.progress, r));
       game.onProgress(game.progress, 'reward');
-      effects.pickups(center, 'gear', Math.min(8, 3 + Math.floor(m.blockCount / 20)));
-      effects.pickups(center, 'star', Math.min(4, r.stars));
+      if (fx) {
+        effects.pickups(center, 'gear', Math.min(8, 3 + Math.floor(m.blockCount / 20)));
+        effects.pickups(center, 'star', Math.min(4, r.stars));
+      }
     }
     if (d.isCore) {
       coreLit = false;
@@ -130,6 +137,10 @@ export function attachCombat(game, effects, hud) {
     const hits = machinesInRadius(game.state, x, z, game.stats.bombRadius);
     let any = false;
     for (const id of hits) any = burstMachine(id) || any;
+    if (!any && zoneIndexAt(game.state, x) >= game.state.unlocked && game.time - lastLockedHint > 3) {
+      lastLockedHint = game.time;
+      hud.toast(LOCKED_HINT);
+    }
     if (!any && !game.state.coreOpen && coreCover) {
       const f2 = footprint(coreDef());
       const dx = Math.max(f2.minX - x, 0, x - f2.maxX);

@@ -28,6 +28,7 @@ export function createBlockRenderer(scene, capacity = 8000) {
   const color = new THREE.Color();
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   const dirty = [false, false];
+  const colorDirty = [false, false];
 
   function add({ x, y, z, color: c, glow = false }) {
     const g = glow ? 1 : 0;
@@ -44,6 +45,7 @@ export function createBlockRenderer(scene, capacity = 8000) {
     mesh.setMatrixAt(i, dummy.matrix);
     mesh.setColorAt(i, color.setHex(c));
     dirty[g] = true;
+    colorDirty[g] = true;
     return { g, i };
   }
 
@@ -64,12 +66,20 @@ export function createBlockRenderer(scene, capacity = 8000) {
     dirty[h.g] = true;
   }
 
+  /** Upload only the slots in use (not the whole capacity), and colours only when blocks were added. */
   function flush() {
     meshes.forEach((m, g) => {
       if (!dirty[g]) return;
+      m.instanceMatrix.clearUpdateRanges();
+      m.instanceMatrix.addUpdateRange(0, m.count * 16);
       m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      if (colorDirty[g] && m.instanceColor) {
+        m.instanceColor.clearUpdateRanges();
+        m.instanceColor.addUpdateRange(0, m.count * 3);
+        m.instanceColor.needsUpdate = true;
+      }
       dirty[g] = false;
+      colorDirty[g] = false;
     });
   }
 

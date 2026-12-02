@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { phaseAt, phaseProgress, ENDING_TEXT, ENDING_TIMELINE, collapseSchedule } from '../src/ending/timeline.js';
+import { phaseAt, phaseProgress, ENDING_TEXT, ENDING_TIMELINE, collapseSchedule, splitCollapse } from '../src/ending/timeline.js';
 
 describe('ending timeline', () => {
   test('phases in order', () => {
@@ -49,6 +49,14 @@ describe('ending timeline', () => {
     const ev = collapseSchedule(ids, b, () => 0.5);
     expect(ev.filter((e) => e.id)).toHaveLength(25);
     expect(Math.max(...ev.map((e) => e.t))).toBeLessThan(4);
+  });
+
+  test('splitCollapse: the control room bursts on screen, other zones go quietly', () => {
+    const standing = [
+      { id: 'p1', zone: 0 }, { id: 'c1', zone: 3 }, { id: 't1', zone: 1 }, { id: 'c2', zone: 3 }, { id: 'h1', zone: 2 },
+    ];
+    expect(splitCollapse(standing, 3)).toEqual({ visible: ['c1', 'c2'], quiet: ['p1', 't1', 'h1'] });
+    expect(splitCollapse([], 3)).toEqual({ visible: [], quiet: [] });
   });
 
   test('ending text', () => {

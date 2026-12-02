@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { box } from '../render/factoryScene.js';
-import { phaseAt, phaseProgress, collapseSchedule } from './timeline.js';
+import { phaseAt, phaseProgress, collapseSchedule, splitCollapse } from './timeline.js';
 
 const ease = (k) => 1 - (1 - k) ** 3;
 const smooth = (k) => k * k * (3 - 2 * k);
@@ -80,8 +80,11 @@ export function createCutscene(game, { lights, screens, effects }) {
   let titleShown = false;
   let finished = false;
 
-  const standing = [...game.state.machines.values()].filter((m) => m.alive).map((m) => m.def.id);
-  const pending = collapseSchedule(standing, b);
+  const standing = [...game.state.machines.values()].filter((m) => m.alive).map((m) => ({ id: m.def.id, zone: m.def.zone }));
+  const { visible, quiet } = splitCollapse(standing, zone.index);
+  // off-screen zones are wrecked at once without effects, so the flash and confetti stay in the control room
+  for (const id of quiet) game.burstMachine(id, { reward: false, fx: false });
+  const pending = collapseSchedule(visible, b);
 
   const bg0 = scene.background.clone();
   const bg1 = new THREE.Color(0x0b1020);

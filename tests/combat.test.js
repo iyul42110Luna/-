@@ -16,7 +16,7 @@ function fakeGame(unlocked = 1) {
     factory: FACTORY,
     blocks: { add: () => ({}), remove() {}, set() {}, flush() {} },
     rudolph: { group: { position: new THREE.Vector3() }, face() {}, nod() {}, launchPoint: () => ({ x: 0, y: 1, z: 0 }) },
-    input: { isFiring: () => false, aimPoint: () => null },
+    input: { isFiring: () => game.firing === true, aimPoint: () => game.aim ?? null },
     hooks: [],
     time: 0,
     progress,
@@ -28,11 +28,12 @@ function fakeGame(unlocked = 1) {
     onProgress(p, reason) { saves.push(reason); },
     onModeEvent(e) { events.push(e); },
   };
-  const effects = { explode() {}, shake() {}, pickups() {}, update() {} };
+  const fx = [];
+  const effects = { explode() { fx.push('explode'); }, shake() { fx.push('shake'); }, pickups() { fx.push('pickups'); }, update() {} };
   const hud = { toast(t) { toasts.push(t); } };
   const combat = attachCombat(game, effects, hud);
   combat.reset();
-  return { game, events, toasts, saves, scene };
+  return { game, events, toasts, saves, scene, fx };
 }
 
 /** Burst objects of zone i (in order) until its gate/core event fires. */
@@ -68,6 +69,24 @@ describe('zone gates', () => {
     expect(toasts).toContain('메인 코어가 열렸다! 한 방이면 끝이다.');
     expect(game.burstMachine('core', { reward: false })).toBe(true);
     expect(events).toContain('coreDestroyed');
+  });
+});
+
+describe('quiet bursts and locked-zone feedback', () => {
+  test('burstMachine with fx:false makes no flash, shake or pickups', () => {
+    const { game, fx } = fakeGame();
+    expect(game.burstMachine(FACTORY.zones[0].objects[0].id, { reward: false, fx: false })).toBe(true);
+    expect(fx).toEqual([]);
+  });
+
+  test('a bomb landing on a locked zone says why nothing broke', () => {
+    const { game, toasts } = fakeGame();
+    const target = FACTORY.zones[1].objects[0];
+    game.firing = true;
+    game.aim = { x: target.x, z: target.z };
+    for (let i = 0; i < 60; i++) { game.time += 1 / 60; game.hooks[0](1 / 60); }
+    expect(toasts).toContain('셔터가 열려야 부술 수 있다!');
+    expect(game.state.machines.get(target.id).alive).toBe(true);
   });
 });
 

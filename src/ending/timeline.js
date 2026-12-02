@@ -51,3 +51,11 @@ export function collapseSchedule(ids, bounds, rng = Math.random) {
   }
   return events.sort((a, b) => a.t - b.t);
 }
+
+/** Objects in the ending's zone burst on screen; the rest (off-screen) are wrecked quietly. */
+export function splitCollapse(standing, zoneIndex) {
+  const visible = [];
+  const quiet = [];
+  for (const m of standing) (m.zone === zoneIndex ? visible : quiet).push(m.id);
+  return { visible, quiet };
+}
