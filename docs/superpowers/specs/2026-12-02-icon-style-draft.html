@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>아이콘 시안</title>
+<style>
+  body { margin:0; padding:16px; background:var(--background,#fff); color:var(--foreground,#171717); font-family:var(--font-sans,system-ui,sans-serif); }
+  h2 { margin:0 0 4px; font-size:18px; }
+  .sub { margin:0 0 16px; color:var(--muted-foreground,#666); font-size:13px; line-height:1.5; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(330px,1fr)); gap:14px; }
+  .card { border:1px solid var(--border,#ddd); border-radius:10px; overflow:hidden; background:var(--card,#fff); color:var(--card-foreground,#171717); }
+  .card.rec { border:2px solid var(--primary,#2563eb); }
+  .stage { background:#1b2440; padding:14px 12px 12px; }
+  .hudbar { display:flex; justify-content:space-between; align-items:center; background:#0f1630cc; border:1px solid #ffffff22; border-radius:8px; padding:6px 10px; font:bold 13px sans-serif; color:#fff; margin-bottom:14px; }
+  .hudbar span { display:inline-flex; align-items:center; gap:5px; margin-right:12px; }
+  .hudbar span:last-child { margin-right:0; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px 6px; }
+  .cell { display:flex; flex-direction:column; align-items:center; gap:4px; font:12px sans-serif; color:#cfd8e6; }
+  .cell svg { width:72px; height:72px; }
+  .hudbar svg { width:22px; height:22px; }
+  .body { padding:10px 12px 12px; }
+  .body h3 { margin:0 0 6px; font-size:15px; }
+  .body p { margin:0; font-size:13px; line-height:1.5; color:var(--muted-foreground,#555); }
+  .tag { display:inline-block; font-size:11px; padding:2px 6px; border-radius:4px; background:var(--primary,#2563eb); color:var(--primary-foreground,#fff); margin-left:6px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<h2>게임 아이콘을 직접 그려봤어요</h2>
+<p class="sub">이모지 없이 전부 코드로 그린 아이콘이에요. 같은 그림을 두 가지 스타일로 만들었어요. 위쪽 막대는 실제 게임 화면 상단에 들어갈 작은 크기예요.</p>
+
+<div class="cards">
+  <div class="card rec">
+    <div class="stage" id="pix"></div>
+    <div class="body">
+      <h3>A. 블록 픽셀 스타일<span class="tag">추천</span></h3>
+      <p>네모 블록을 쌓아 만든 느낌이에요. 기계가 블록으로 와르르 부서지는 게임 화면과 잘 어울려요.</p>
+    </div>
+  </div>
+  <div class="card">
+    <div class="stage" id="vec"></div>
+    <div class="body">
+      <h3>B. 스티커 스타일</h3>
+      <p>굵은 테두리를 두른 매끈한 그림이에요. 작은 크기에서도 잘 읽히고 더 귀여운 느낌이에요.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const OUT = '#1f2a33';
+
+function starPts(cx, cy, R, r, n = 5) {
+  const p = [];
+  for (let i = 0; i < n * 2; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / n, rad = i % 2 ? r : R;
+    p.push((cx + rad * Math.cos(a)).toFixed(1) + ',' + (cy + rad * Math.sin(a)).toFixed(1));
+  }
+  return p.join(' ');
+}
+function gearPts() {
+  const p = [], N = 8, d = Math.PI / N;
+  for (let k = 0; k < N; k++) {
+    const a = k * 2 * d;
+    for (const [o, r] of [[-0.55, 20], [-0.33, 28], [0.33, 28], [0.55, 20]])
+      p.push((32 + r * Math.cos(a + o * d)).toFixed(1) + ',' + (32 + r * Math.sin(a + o * d)).toFixed(1));
+  }
+  return p.join(' ');
+}
+
+const ICONS = [
+  { key: 'gear', label: '톱니 (재화)', shapes: [
+    { t: 'polygon', a: { points: gearPts() }, fill: '#b0bec5' },
+    { t: 'circle', a: { cx: 32, cy: 32, r: 13 }, fill: '#7f939e' },
+    { t: 'circle', a: { cx: 32, cy: 32, r: 6 }, fill: '#2f3d45', px: { t: 'rect', a: { x: 25.6, y: 25.6, width: 12.8, height: 12.8 } } },
+  ]},
+  { key: 'star', label: '별 (재화)', shapes: [
+    { t: 'polygon', a: { points: starPts(32, 34, 29, 13) }, fill: '#ffb300' },
+    { t: 'polygon', a: { points: starPts(32, 34, 16, 7) }, fill: '#ffe082', noOutline: true },
+  ]},
+  { key: 'bomb', label: '선물 폭탄', shapes: [
+    { t: 'path', a: { d: 'M40 21 C42 12 47 12 50 9' }, stroke: '#6d4c41', w: 3.5, px: { w: 6 } },
+    { t: 'polygon', a: { points: starPts(52, 8, 8, 3.5, 6) }, fill: '#ff9800', vecGlow: true, noOutline: true },
+    { t: 'polygon', a: { points: starPts(52, 8, 4, 2, 6) }, fill: '#fff59d', noOutline: true },
+    { t: 'rect', a: { x: 13, y: 26, width: 38, height: 30, rx: 3 }, fill: '#d32f2f' },
+    { t: 'rect', a: { x: 28, y: 26, width: 8, height: 30 }, fill: '#ffd54f', noOutline: true },
+    { t: 'rect', a: { x: 13, y: 37, width: 38, height: 7 }, fill: '#ffd54f', noOutline: true },
+    { t: 'ellipse', a: { cx: 25, cy: 21, rx: 8, ry: 5 }, fill: '#ffca28' },
+    { t: 'ellipse', a: { cx: 39, cy: 21, rx: 8, ry: 5 }, fill: '#ffca28' },
+    { t: 'circle', a: { cx: 32, cy: 23, r: 4 }, fill: '#ffa000' },
+  ]},
+  { key: 'rudolph', label: '루돌프', shapes: [
+    { t: 'path', a: { d: 'M23 22 L17 7 M19 13 L10 10 M42 22 L47 7 M45 13 L54 10' }, stroke: '#e0c79a', w: 4.5 },
+    { t: 'ellipse', a: { cx: 14, cy: 29, rx: 6, ry: 4 }, fill: '#6d4220' },
+    { t: 'ellipse', a: { cx: 50, cy: 29, rx: 6, ry: 4 }, fill: '#6d4220' },
+    { t: 'ellipse', a: { cx: 32, cy: 35, rx: 16, ry: 16 }, fill: '#8d5524' },
+    { t: 'ellipse', a: { cx: 32, cy: 46, rx: 11, ry: 7.5 }, fill: '#d7b98e', noOutline: true },
+    { t: 'circle', a: { cx: 25.5, cy: 31, r: 2.8 }, fill: '#111111', noOutline: true },
+    { t: 'circle', a: { cx: 38.5, cy: 31, r: 2.8 }, fill: '#111111', noOutline: true },
+    { t: 'circle', a: { cx: 32, cy: 43, r: 10 }, fill: '#ff1a1a', vecOnly: true, opacity: 0.25 },
+    { t: 'circle', a: { cx: 32, cy: 42, r: 6 }, fill: '#ff1a1a' },
+    { t: 'circle', a: { cx: 30, cy: 40, r: 1.8 }, fill: '#ffffff', noOutline: true },
+  ]},
+  { key: 'machine', label: '기계', shapes: [
+    { t: 'rect', a: { x: 40, y: 6, width: 8, height: 14 }, fill: '#607d8b' },
+    { t: 'rect', a: { x: 12, y: 22, width: 40, height: 32 }, fill: '#90a4ae' },
+    { t: 'rect', a: { x: 9, y: 17, width: 46, height: 7, rx: 1 }, fill: '#c62828' },
+    { t: 'circle', a: { cx: 24, cy: 36, r: 7 }, fill: '#eceff1' },
+    { t: 'path', a: { d: 'M24 36 L28 32' }, stroke: '#c62828', w: 2.5, noOutline: true },
+    { t: 'rect', a: { x: 35, y: 31, width: 11, height: 6 }, fill: '#ffd54f' },
+    { t: 'rect', a: { x: 9, y: 52, width: 46, height: 6 }, fill: '#37474f' },
+  ]},
+  { key: 'crack', label: '파괴율', shapes: [
+    { t: 'rect', a: { x: 8, y: 8, width: 42, height: 42, rx: 3 }, fill: '#90a4ae' },
+    { t: 'rect', a: { x: 8, y: 8, width: 42, height: 8, rx: 3 }, fill: '#b0bec5', noOutline: true },
+    { t: 'path', a: { d: 'M30 8 L26 21 L34 27 L27 38 L31 50' }, stroke: '#263238', w: 3, noOutline: true },
+    { t: 'rect', a: { x: 49, y: 46, width: 8, height: 8 }, fill: '#90a4ae' },
+    { t: 'rect', a: { x: 54, y: 36, width: 6, height: 6 }, fill: '#7f939e' },
+  ]},
+];
+
+function el(s, opts = {}) {
+  const e = document.createElementNS(NS, s.t);
+  for (const k in s.a) e.setAttribute(k, s.a[k]);
+  if (s.stroke) {
+    e.setAttribute('fill', 'none');
+    e.setAttribute('stroke', opts.color || s.stroke);
+    e.setAttribute('stroke-width', opts.width || s.w);
+    e.setAttribute('stroke-linecap', 'round');
+    e.setAttribute('stroke-linejoin', 'round');
+  } else {
+    e.setAttribute('fill', s.fill);
+    if (s.opacity) e.setAttribute('opacity', s.opacity);
+    if (opts.outline && !s.noOutline && !s.vecOnly) {
+      e.setAttribute('stroke', OUT); e.setAttribute('stroke-width', 2.6); e.setAttribute('stroke-linejoin', 'round');
+    }
+  }
+  return e;
+}
+
+// B: sticker / vector
+function vectorIcon(icon) {
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '-3 -3 70 70');
+  for (const s of icon.shapes) {
+    if (s.stroke && !s.noOutline) svg.appendChild(el(s, { color: OUT, width: s.w + 3 }));
+    if (s.vecGlow) svg.appendChild(el({ t: 'circle', a: { cx: 52, cy: 8, r: 9 }, fill: '#ffb74d', opacity: 0.35, vecOnly: true }));
+    svg.appendChild(el(s, { outline: true }));
+  }
+  return svg;
+}
+
+// A: block pixel — sample the same shapes onto a grid
+const sampler = document.createElementNS(NS, 'svg');
+sampler.setAttribute('viewBox', '0 0 64 64');
+sampler.setAttribute('width', '64'); sampler.setAttribute('height', '64');
+sampler.style.cssText = 'position:absolute;left:-9999px;top:0;opacity:0;pointer-events:none';
+document.body.appendChild(sampler);
+
+function pixelIcon(icon, N = 20) {
+  sampler.innerHTML = '';
+  const els = icon.shapes.filter(s => !s.vecOnly).map(s => s.px ? { ...s, ...s.px } : s).map(s => { const e = el(s); sampler.appendChild(e); return [e, s]; });
+  const cell = 64 / N, grid = [];
+  for (let y = 0; y < N; y++) {
+    grid.push([]);
+    for (let x = 0; x < N; x++) {
+      const counts = {}; let hits = 0;
+      for (let sy = 0; sy < 3; sy++) for (let sx = 0; sx < 3; sx++) {
+        const pt = new DOMPoint((x + (sx + 0.5) / 3) * cell, (y + (sy + 0.5) / 3) * cell);
+        for (let i = els.length - 1; i >= 0; i--) {
+          const [e, s] = els[i];
+          if (s.stroke ? e.isPointInStroke(pt) : e.isPointInFill(pt)) {
+            const c = s.stroke || s.fill; counts[c] = (counts[c] || 0) + 1; hits++; break;
+          }
+        }
+      }
+      grid[y][x] = hits >= 3 ? Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0] : null;
+    }
+  }
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `-1 -1 ${N + 2} ${N + 2}`);
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  const filled = (x, y) => x >= 0 && y >= 0 && x < N && y < N && grid[y][x];
+  for (let y = -1; y <= N; y++) for (let x = -1; x <= N; x++) {
+    let c = filled(x, y);
+    if (!c && (filled(x + 1, y) || filled(x - 1, y) || filled(x, y + 1) || filled(x, y - 1))) c = OUT;
+    if (!c) continue;
+    const r = document.createElementNS(NS, 'rect');
+    r.setAttribute('x', x); r.setAttribute('y', y); r.setAttribute('width', 1.02); r.setAttribute('height', 1.02);
+    r.setAttribute('fill', c);
+    svg.appendChild(r);
+  }
+  return svg;
+}
+
+function buildStage(root, make) {
+  const made = {};
+  for (const ic of ICONS) made[ic.key] = () => make(ic);
+  const hud = document.createElement('div');
+  hud.className = 'hudbar';
+  const left = document.createElement('div'), right = document.createElement('div');
+  const item = (key, text) => { const s = document.createElement('span'); s.appendChild(made[key]()); s.append(text); return s; };
+  left.append(item('gear', '1,240'), item('star', '38'));
+  right.append(item('machine', '포장 라인'), item('crack', '64%'));
+  hud.append(left, right);
+  root.appendChild(hud);
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  for (const ic of ICONS) {
+    const c = document.createElement('div'); c.className = 'cell';
+    c.appendChild(made[ic.key]()); c.append(ic.label);
+    grid.appendChild(c);
+  }
+  root.appendChild(grid);
+}
+
+buildStage(document.getElementById('pix'), pixelIcon);
+buildStage(document.getElementById('vec'), vectorIcon);
+</script>
+</body>
+</html>
