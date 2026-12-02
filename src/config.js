@@ -21,7 +21,5 @@ export const BASE = {
 };
 
 export const UNLOCK_RATIO = 0.7;
-/** @deprecated use UNLOCK_RATIO */
-export const CORE_UNLOCK_RATIO = UNLOCK_RATIO;
 export const SAVE_KEY = 'rudolph-revolt-save-v1';
 export const MAX_DT = 0.05;

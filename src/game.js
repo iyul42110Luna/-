@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { ZONE1 } from './world/zone1.js';
-import { createZoneState, machineBlocks, resolveMove } from './world/zoneState.js';
+import { FACTORY } from './world/factory.js';
+import { createWorldState, machineBlocks, resolveMove, zoneIndexAt, setUnlocked } from './world/zoneState.js';
 import { deriveStats } from './state/progress.js';
 import { clampDt } from './fx/debris.js';
 import { createBlockRenderer } from './render/blockRenderer.js';
@@ -13,8 +13,8 @@ const CAM_OFFSET = new THREE.Vector3(15, 13, 16).multiplyScalar(1.3);
 // Keep the camera focus this far inside the zone edges so the screen isn't half empty void.
 const FOCUS_INSET = { x: 9, z: 5 };
 
-function focusTarget(zone, x, z) {
-  const b = zone.bounds;
+function focusTarget(factory, x, z) {
+  const b = factory.bounds;
   return new THREE.Vector3(
     Math.min(Math.max(x, b.minX + FOCUS_INSET.x), b.maxX - FOCUS_INSET.x),
     0.5,
@@ -22,7 +22,7 @@ function focusTarget(zone, x, z) {
   );
 }
 
-export function createGame({ container, progress, onProgress = () => {}, onModeEvent = () => {}, zone = ZONE1 }) {
+export function createGame({ container, progress, onProgress = () => {}, onModeEvent = () => {}, factory = FACTORY }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -31,19 +31,21 @@ export function createGame({ container, progress, onProgress = () => {}, onModeE
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 200);
-  const factory = buildFactoryScene(scene, zone);
-  const blocks = createBlockRenderer(scene);
+  const world = buildFactoryScene(scene, factory);
+  const blocks = createBlockRenderer(scene, 16000);
   const rudolph = createRudolph(scene);
   const input = createInput(renderer.domElement, camera);
 
   const game = {
-    renderer, scene, camera, input, rudolph, blocks, zone,
-    lights: factory,
+    renderer, scene, camera, input, rudolph, blocks, factory,
+    lights: world,
     progress,
     stats: deriveStats(progress),
     state: null,
     /** machine id -> array of {x,y,z,color,glow,handle} */
     machineParts: new Map(),
+    /** gate index -> shutter blocks (removed when the gate opens) */
+    gateParts: new Map(),
     paused: false,
     time: 0,
     focus: new THREE.Vector3(),
@@ -52,19 +54,25 @@ export function createGame({ container, progress, onProgress = () => {}, onModeE
     onModeEvent,
   };
 
-  function buildMachines() {
-    for (const parts of game.machineParts.values()) for (const p of parts) blocks.remove(p.handle);
+  function buildMachines(unlocked) {
+    for (const parts of [...game.machineParts.values(), ...game.gateParts.values()]) for (const p of parts) blocks.remove(p.handle);
     game.machineParts.clear();
-    game.state = createZoneState(zone);
+    game.gateParts.clear();
+    game.state = createWorldState(factory, unlocked);
     for (const { def } of game.state.machines.values()) {
       game.machineParts.set(def.id, machineBlocks(def).map((b) => ({ ...b, handle: blocks.add(b) })));
     }
+    factory.gates.forEach((g, i) => {
+      if (i < game.state.unlocked - 1) return; // already open
+      game.gateParts.set(i, world.gateBlocks(i).map((b) => ({ ...b, handle: blocks.add(b) })));
+    });
   }
 
   function resetRudolph() {
-    rudolph.group.position.set(zone.spawn.x, 0, zone.spawn.z);
-    rudolph.face(zone.spawn.x + 1, zone.spawn.z - 1);
-    game.focus.copy(focusTarget(zone, zone.spawn.x, zone.spawn.z));
+    const at = factory.zones[game.state.unlocked - 1].entry;
+    rudolph.group.position.set(at.x, 0, at.z);
+    rudolph.face(at.x + 1, at.z - 1);
+    game.focus.copy(focusTarget(factory, at.x, at.z));
     camera.position.copy(game.focus).add(CAM_OFFSET);
     camera.lookAt(game.focus);
   }
@@ -77,7 +85,10 @@ export function createGame({ container, progress, onProgress = () => {}, onModeE
     camera.updateProjectionMatrix();
   }
 
-  game.reset = () => { buildMachines(); resetRudolph(); game.resetCombat?.(); };
+  /** Rebuild every zone; zones before `unlocked` start with their gates already open. */
+  game.reset = (unlocked = 1) => { buildMachines(unlocked); resetRudolph(); game.resetCombat?.(); };
+  game.currentZone = () => factory.zones[zoneIndexAt(game.state, rudolph.group.position.x)];
+  game.setUnlocked = (n) => setUnlocked(game.state, n);
   game.setProgress = (p) => { game.progress = p; game.stats = deriveStats(p); };
   game.setPaused = (v) => { game.paused = v; if (v) input.stopFiring(); };
   game.cameraOffset = CAM_OFFSET;
@@ -105,14 +116,14 @@ export function createGame({ container, progress, onProgress = () => {}, onModeE
       p.z = next.z;
     }
     rudolph.update(game.paused ? 0 : dt, t, dir);
-    factory.update(game.paused ? 0 : dt, t);
+    world.update(game.paused ? 0 : dt, t, game.focus);
     for (const h of game.hooks) h(game.paused ? 0 : dt, t);
 
     if (game.cameraOverride) {
       game.cameraOverride(dt, t);
     } else {
       const k = 1 - Math.exp(-6 * dt);
-      game.focus.lerp(focusTarget(zone, rudolph.group.position.x, rudolph.group.position.z), k);
+      game.focus.lerp(focusTarget(factory, rudolph.group.position.x, rudolph.group.position.z), k);
       camera.position.copy(game.focus).add(CAM_OFFSET).add(game.shakeOffset);
       camera.lookAt(game.focus);
     }

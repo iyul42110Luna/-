@@ -1,6 +1,8 @@
 import { describe, test, expect } from 'vitest';
 import { clampDt, createDebris, spawnBurst, stepDebris } from '../src/fx/debris.js';
-import { ZONE1 } from '../src/world/zone1.js';
+import { FACTORY } from '../src/world/factory.js';
+
+const ZONE1 = FACTORY.zones[0];
 
 const half = () => 0.5;
 const origin = { x: 0, y: 1, z: 0 };

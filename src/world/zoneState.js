@@ -134,31 +134,3 @@ function stepMove(state, rects, from, to, radius) {
   if (!blocked(rects, x, tz, radius)) z = tz;
   return { x, z };
 }
-
-// ---- phase-1 single-zone API (kept until the renderer and combat move to FACTORY) ----
-
-function factoryFromZone(zone) {
-  return {
-    bounds: zone.bounds,
-    spawn: zone.spawn,
-    zones: [{ index: 0, key: 'zone', name: zone.name, bounds: zone.bounds, entry: zone.spawn, objects: zone.machines.map((m) => ({ ...m, zone: 0 })) }],
-    core: { ...zone.core, zone: 0 },
-    walls: [],
-    gates: [],
-    decor: [],
-  };
-}
-
-export function createZoneState(zone) {
-  const s = createWorldState(factoryFromZone(zone));
-  s.zone = zone;
-  return s;
-}
-
-export function destructionRatio(state) {
-  return zoneRatio(state, 0);
-}
-
-export function updateCoreOpen(state) {
-  return updateUnlocks(state).some((e) => e.type === 'core');
-}

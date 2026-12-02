@@ -57,80 +57,136 @@ function signTexture(text) {
   return tex;
 }
 
-/** Floor, walls, sign, garland lights and the conveyor with moving gifts. */
-export function buildFactoryScene(scene, zone) {
-  const { minX, maxX, minZ, maxZ } = zone.bounds;
-  const W = maxX - minX;
-  const D = maxZ - minZ;
-  const cx = (minX + maxX) / 2;
-  const cz = (minZ + maxZ) / 2;
+const FLOOR_TINTS = [0x8e9aab, 0x9a9488, 0x8c99a0, 0x8a8fa6];
+const BELT_ITEMS = {
+  gift: (parent, n) => makeGift(parent, 0.7, [0xd32f2f, 0x2e7d32, 0x1565c0, 0x8e24aa][n % 4]),
+  toy: (parent, n) => {
+    const g = new THREE.Group();
+    const c = [0xef6c00, 0xfbc02d, 0x1565c0, 0xc62828][n % 4];
+    box(g, 0.6, 0.6, 0.6, c, 0, 0, 0);
+    box(g, 0.3, 0.3, 0.3, [0xfbc02d, 0x2e7d32, 0xc62828, 0x1565c0][n % 4], 0, 0.45, 0);
+    parent.add(g);
+    return g;
+  },
+  bell: (parent) => {
+    const g = new THREE.Group();
+    box(g, 0.5, 0.45, 0.5, 0xffc107, 0, 0, 0);
+    box(g, 0.3, 0.2, 0.3, 0xffc107, 0, 0.32, 0);
+    box(g, 0.14, 0.14, 0.14, 0x6d4c41, 0, -0.28, 0);
+    parent.add(g);
+    return g;
+  },
+  paper: (parent) => {
+    const g = new THREE.Group();
+    box(g, 0.7, 0.12, 0.9, 0xffffff, 0, -0.2, 0);
+    box(g, 0.7, 0.12, 0.9, 0xeceff1, 0.05, -0.08, 0.04);
+    parent.add(g);
+    return g;
+  },
+};
+
+/**
+ * The whole factory: floors, back/left walls, low dividers, one sign and one belt per zone, a long
+ * garland, and a sun whose shadow box follows the camera focus. Shutter gates are block-built
+ * (see gateBlocks) so they can burst like everything else.
+ */
+export function buildFactoryScene(scene, factory) {
+  const fb = factory.bounds;
+  const D = fb.maxZ - fb.minZ;
+  const cz = (fb.minZ + fb.maxZ) / 2;
 
   scene.background = new THREE.Color(0x1b2440);
   const hemi = new THREE.HemisphereLight(0xdfe8ff, 0x3a4256, 1.1);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-  sun.position.set(cx + 10, 22, cz + 14);
-  sun.target.position.set(cx, 0, cz);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 80 });
+  Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 90 });
   scene.add(sun, sun.target);
 
-  const floor = box(scene, W, 0.4, D, 0x8e9aab, cx, -0.2, cz);
-  floor.castShadow = false;
-  const grid = new THREE.GridHelper(W, W, 0x6f7b8c, 0x6f7b8c);
-  grid.scale.z = D / W;
-  grid.position.set(cx, 0.01, cz);
-  scene.add(grid);
-
   const wallH = 9;
-  box(scene, W + 0.8, wallH, 0.4, 0x6b3f36, cx, wallH / 2, minZ - 0.2);
-  box(scene, 0.4, wallH, D, 0x5e3830, minX - 0.2, wallH / 2, cz);
+  const W = fb.maxX - fb.minX;
+  box(scene, W + 0.8, wallH, 0.4, 0x6b3f36, (fb.minX + fb.maxX) / 2, wallH / 2, fb.minZ - 0.2);
+  box(scene, 0.4, wallH, D, 0x5e3830, fb.minX - 0.2, wallH / 2, cz);
 
-  const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(12, 2.25),
-    new THREE.MeshBasicMaterial({ map: signTexture('SANTA GIFT FACTORY') }),
-  );
-  sign.position.set(cx, 6.6, minZ + 0.02);
-  scene.add(sign);
+  for (const w of factory.walls) {
+    box(scene, w.maxX - w.minX, 1.6, w.maxZ - w.minZ, 0x8d4b3a, (w.minX + w.maxX) / 2, 0.8, (w.minZ + w.maxZ) / 2);
+  }
+
+  const belts = [];
+  for (const zone of factory.zones) {
+    const { minX, maxX } = zone.bounds;
+    const zw = maxX - minX;
+    const zcx = (minX + maxX) / 2;
+    const floor = box(scene, zw, 0.4, D, FLOOR_TINTS[zone.index % 4], zcx, -0.2, cz);
+    floor.castShadow = false;
+    const grid = new THREE.GridHelper(zw, zw, 0x6f7b8c, 0x6f7b8c);
+    grid.scale.z = D / zw;
+    grid.position.set(zcx, 0.01, cz);
+    scene.add(grid);
+
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.25), new THREE.MeshBasicMaterial({ map: signTexture(zone.sign) }));
+    sign.position.set(zcx, 6.6, fb.minZ + 0.02);
+    scene.add(sign);
+
+    const d = factory.decor[zone.index];
+    const beltLen = d.maxX - d.minX;
+    const bcx = (d.minX + d.maxX) / 2;
+    const beltZ = (d.minZ + d.maxZ) / 2;
+    box(scene, beltLen, 0.45, 1.7, 0x2b2b2b, bcx, 1.0, beltZ);
+    for (let x = d.minX + 1; x < d.maxX; x += 4.5) box(scene, 0.3, 0.8, 1.2, 0x555555, x, 0.4, beltZ);
+    const items = [];
+    for (let n = 0; n < 14; n++) {
+      const item = BELT_ITEMS[zone.beltItem](scene, n);
+      item.position.set(d.minX + 0.5 + n * (beltLen / 14), 1.58, beltZ);
+      items.push(item);
+    }
+    belts.push({ d, beltLen, items });
+  }
 
   const bulbs = [];
   const bulbColors = [0xff3b3b, 0x3bff6b, 0xffd23b, 0x3bb7ff];
   const bulbGeo = new THREE.SphereGeometry(0.16, 10, 8);
-  const addBulb = (x, y, z, n) => {
-    const col = bulbColors[n % 4];
-    const m = new THREE.Mesh(bulbGeo, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1 }));
+  const bulbMats = bulbColors.map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1 }));
+  let n = 0;
+  const addBulb = (x, y, z) => {
+    const m = new THREE.Mesh(bulbGeo, bulbMats[n % 4]);
     m.position.set(x, y, z);
     scene.add(m);
     bulbs.push(m);
+    n++;
   };
-  let n = 0;
-  for (let x = minX + 0.5; x <= maxX; x += 1.05) addBulb(x, 8.2 + Math.sin(n * 0.9) * 0.15, minZ + 0.1, n++);
-  for (let z = minZ + 0.5; z <= maxZ; z += 1.05) addBulb(minX + 0.1, 8.2 + Math.sin(n * 0.9) * 0.15, z, n++);
+  for (let x = fb.minX + 0.5; x <= fb.maxX; x += 1.05) addBulb(x, 8.2 + Math.sin(n * 0.9) * 0.15, fb.minZ + 0.1);
+  for (let z = fb.minZ + 0.5; z <= fb.maxZ; z += 1.05) addBulb(fb.minX + 0.1, 8.2 + Math.sin(n * 0.9) * 0.15, z);
 
-  const beltZ = zone.conveyorZ;
-  const beltLen = W - 4;
-  box(scene, beltLen, 0.45, 1.7, 0x2b2b2b, cx, 1.0, beltZ);
-  for (let x = cx - beltLen / 2 + 1; x < cx + beltLen / 2; x += 4.5) box(scene, 0.3, 0.8, 1.2, 0x555555, x, 0.4, beltZ);
-  const giftColors = [0xd32f2f, 0x2e7d32, 0x1565c0, 0x8e24aa];
-  const gifts = [];
-  for (let i = 0; i < 14; i++) {
-    const g = makeGift(scene, 0.7, giftColors[i % 4]);
-    g.position.set(cx - beltLen / 2 + 0.5 + i * (beltLen / 14), 1.58, beltZ);
-    gifts.push(g);
-  }
+  const SUN_OFFSET = new THREE.Vector3(10, 22, 14);
 
   return {
     hemi,
     sun,
-    update(dt, t) {
-      for (const g of gifts) {
-        g.position.x += dt * 1.6;
-        if (g.position.x > cx + beltLen / 2 - 0.4) g.position.x -= beltLen - 0.8;
+    /** Candy-cane shutter blocks for gate i, in world space. */
+    gateBlocks(i) {
+      const g = factory.gates[i];
+      const x = (g.minX + g.maxX) / 2;
+      const out = [];
+      for (let z = g.minZ + 0.25, k = 0; z < g.maxZ; z += 0.5, k++) {
+        for (let j = 0; j < 3; j++) out.push({ x, y: 0.25 + j * 0.5, z, color: (k + j) % 2 ? 0xffffff : 0xd32f2f });
       }
-      bulbs.forEach((b, i) => {
-        b.material.emissiveIntensity = 0.4 + 1.2 * (0.5 + 0.5 * Math.sin(t * 4 + i * 1.7));
-      });
+      return out;
+    },
+    update(dt, t, focus) {
+      for (const { d, beltLen, items } of belts) {
+        for (const it of items) {
+          it.position.x += dt * 1.6;
+          if (it.position.x > d.maxX - 0.4) it.position.x -= beltLen - 0.8;
+        }
+      }
+      // garland: only 4 shared materials, so the twinkle is per colour group (cheap with ~190 bulbs)
+      bulbMats.forEach((m, i) => { m.emissiveIntensity = 0.4 + 1.2 * (0.5 + 0.5 * Math.sin(t * 4 + i * 1.7)); });
+      if (focus) {
+        sun.position.copy(focus).add(SUN_OFFSET);
+        sun.target.position.copy(focus);
+      }
     },
   };
 }

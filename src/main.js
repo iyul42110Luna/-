@@ -2,7 +2,7 @@ import './ui/ui.css';
 import { createGame } from './game.js';
 import { loadProgress, saveProgress, hasSave, clearSave } from './state/save.js';
 import { buyUpgrade, createInitialProgress } from './state/progress.js';
-import { destructionRatio } from './world/zoneState.js';
+import { zoneRatio } from './world/zoneState.js';
 import { nextMode } from './systems/modes.js';
 import { attachCombat } from './systems/combat.js';
 import { createEffects } from './render/effects.js';
@@ -32,7 +32,7 @@ function persist(progress, force = false) {
 const game = createGame({
   container: document.getElementById('app'),
   progress: loadProgress(),
-  onProgress: (p, reason) => persist(p, reason === 'buy'),
+  onProgress: (p, reason) => persist(p, reason !== 'reward'),
   onModeEvent: (e) => dispatch(e),
 });
 const hud = createHud(ui);
@@ -53,12 +53,12 @@ const screens = createScreens(ui, {
   onNew() {
     clearSave();
     game.setProgress(createInitialProgress());
-    game.reset();
+    game.reset(1);
     dispatch('start');
   },
   onContinue() {
     game.setProgress(loadProgress());
-    game.reset();
+    game.reset(game.progress.zoneReached);
     dispatch('start');
     dispatch('introDone');
   },
@@ -101,11 +101,12 @@ function dispatch(event) {
 game.hooks.push((dt) => {
   if (game.input.takePressed('KeyE')) dispatch('toggleShop');
   if (cutscene && mode === 'ending' && cutscene.update(dt)) dispatch('endingDone');
+  const currentZone = game.currentZone();
   hud.update({
     gears: game.progress.gears,
     stars: game.progress.stars,
-    zoneName: game.zone.name,
-    ratio: destructionRatio(game.state),
+    zoneName: currentZone.name,
+    ratio: zoneRatio(game.state, currentZone.index),
     weaponName: '선물 폭탄',
   });
 });
@@ -118,11 +119,12 @@ enter('title');
 
 // ---- dev-only URL flags (used for headless screenshots) ----
 // ?play skips the title, ?autoplay fires at the nearest machine, ?ending jumps to the ending,
-// ?sim=<seconds> fast-forwards the simulation, ?shop opens the shop.
-if (params.has('play') || params.has('autoplay') || params.has('ending')) {
+// ?sim=<seconds> fast-forwards the simulation, ?shop opens the shop, ?zone=N starts with N zones open.
+if (params.has('play') || params.has('autoplay') || params.has('ending') || params.has('zone')) {
   dispatch('start');
   dispatch('introDone');
   screens.hideAll();
+  if (params.has('zone')) game.reset(Number(params.get('zone')) || 1);
 }
 game.autoplay = params.has('autoplay');
 if (params.has('ending')) {

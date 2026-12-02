@@ -1,17 +1,19 @@
 import { describe, test, expect } from 'vitest';
 import * as THREE from 'three';
 import { attachCombat } from '../src/systems/combat.js';
-import { ZONE1 } from '../src/world/zone1.js';
-import { createZoneState } from '../src/world/zoneState.js';
+import { FACTORY } from '../src/world/factory.js';
+import { createWorldState } from '../src/world/zoneState.js';
 import { createInitialProgress, deriveStats } from '../src/state/progress.js';
 
-function fakeGame() {
+function fakeGame(unlocked = 1) {
   const scene = new THREE.Scene();
   const progress = createInitialProgress();
   const events = [];
+  const toasts = [];
+  const saves = [];
   const game = {
     scene,
-    zone: ZONE1,
+    factory: FACTORY,
     blocks: { add: () => ({}), remove() {}, set() {}, flush() {} },
     rudolph: { group: { position: new THREE.Vector3() }, face() {}, nod() {}, launchPoint: () => ({ x: 0, y: 1, z: 0 }) },
     input: { isFiring: () => false, aimPoint: () => null },
@@ -19,17 +21,26 @@ function fakeGame() {
     time: 0,
     progress,
     stats: deriveStats(progress),
-    state: createZoneState(ZONE1),
+    state: createWorldState(FACTORY, unlocked),
     machineParts: new Map(),
+    gateParts: new Map(),
     setProgress(p) { game.progress = p; },
-    onProgress() {},
+    onProgress(p, reason) { saves.push(reason); },
     onModeEvent(e) { events.push(e); },
   };
   const effects = { explode() {}, shake() {}, pickups() {}, update() {} };
-  const hud = { toast() {} };
+  const hud = { toast(t) { toasts.push(t); } };
   const combat = attachCombat(game, effects, hud);
   combat.reset();
-  return { game, events, scene };
+  return { game, events, toasts, saves, scene };
+}
+
+/** Burst objects of zone i (in order) until its gate/core event fires. */
+function wreckZone(game, i) {
+  for (const o of FACTORY.zones[i].objects) {
+    game.burstMachine(o.id, { reward: false });
+    if (game.state.unlocked > i + 1 || game.state.coreOpen) return;
+  }
 }
 
 const pointLights = (scene) => {
@@ -38,18 +49,38 @@ const pointLights = (scene) => {
   return n;
 };
 
-describe('core destruction', () => {
-  test('keeps the same number of point lights (no shader recompile hitch at the climax)', () => {
-    const { game, events, scene } = fakeGame();
-    for (const m of ZONE1.machines) game.burstMachine(m.id, { reward: false });
+describe('zone gates', () => {
+  test('wrecking 70% of the packing line opens the toy workshop and records it', () => {
+    const { game, toasts, saves } = fakeGame();
+    expect(game.burstMachine(FACTORY.zones[1].objects[0].id, { reward: false })).toBe(false);
+    wreckZone(game, 0);
+    expect(game.state.unlocked).toBe(2);
+    expect(toasts).toContain('장난감 조립실 문이 열렸다!');
+    expect(game.progress.zoneReached).toBe(2);
+    expect(saves).toContain('unlock');
+    expect(game.burstMachine(FACTORY.zones[1].objects[0].id, { reward: false })).toBe(true);
+  });
+
+  test('all four zones, then the core, ends the game', () => {
+    const { game, events, toasts } = fakeGame();
+    for (const i of [0, 1, 2, 3]) wreckZone(game, i);
     expect(game.state.coreOpen).toBe(true);
-    const before = pointLights(scene);
+    expect(toasts).toContain('메인 코어가 열렸다! 한 방이면 끝이다.');
     expect(game.burstMachine('core', { reward: false })).toBe(true);
     expect(events).toContain('coreDestroyed');
+  });
+});
+
+describe('core light', () => {
+  test('keeps the same number of point lights (no shader recompile hitch at the climax)', () => {
+    const { game, scene } = fakeGame(4);
+    wreckZone(game, 3);
+    const before = pointLights(scene);
+    game.burstMachine('core', { reward: false });
     expect(pointLights(scene)).toBe(before);
   });
 
-  test('reset after an ending does not add duplicate lights', () => {
+  test('reset does not add duplicate lights', () => {
     const { game, scene } = fakeGame();
     const before = pointLights(scene);
     game.resetCombat();

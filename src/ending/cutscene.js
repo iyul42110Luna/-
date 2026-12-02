@@ -70,7 +70,9 @@ function buildSleigh() {
  * `screens.showEnding()` is called when the title phase begins.
  */
 export function createCutscene(game, { lights, screens, effects }) {
-  const { scene, camera, rudolph, zone } = game;
+  const { scene, camera, rudolph, factory } = game;
+  // Santa comes home to the control room, where the core used to be.
+  const zone = factory.zones[factory.zones.length - 1];
   const b = zone.bounds;
   const cx = (b.minX + b.maxX) / 2;
   const cz = (b.minZ + b.maxZ) / 2;

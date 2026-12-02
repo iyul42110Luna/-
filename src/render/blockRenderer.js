@@ -10,7 +10,8 @@ export function createBlockRenderer(scene, capacity = 8000) {
   const geo = new THREE.BoxGeometry(BLOCK, BLOCK, BLOCK);
   const mats = [
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, emissive: 0xffd54f, emissiveIntensity: 0.6 }),
+    // Glowing cells (windows, LEDs, screens) are unlit so each keeps its own colour at full brightness.
+    new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
   ];
   const meshes = mats.map((m, g) => {
     const mesh = new THREE.InstancedMesh(geo, m, g === 0 ? capacity : Math.ceil(capacity / 8));

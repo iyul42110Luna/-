@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { createWeaponState, tryFire, bombTargets, bombArc, BOMB_FLIGHT_TIME } from '../weapons/giftBomb.js';
 import { createDebris, spawnBurst, stepDebris } from '../fx/debris.js';
-import { destroyMachine, machinesInRadius, updateCoreOpen, footprint } from '../world/zoneState.js';
+import { destroyMachine, machinesInRadius, updateUnlocks, footprint, isHittable } from '../world/zoneState.js';
 import { rewardForMachine, addReward } from '../state/progress.js';
 import { makeGift } from '../render/factoryScene.js';
 
-const CORE_CLOSED_HINT = '덮개에 막혔다! 공장을 70% 부수면 열린다.';
+const CORE_CLOSED_HINT = '덮개에 막혔다! 중앙 제어실을 70% 부수면 열린다.';
+const gateToast = (name) => `${name} 문이 열렸다!`;
 const CORE_OPEN_TOAST = '메인 코어가 열렸다! 한 방이면 끝이다.';
 
 /**
@@ -15,7 +16,7 @@ const CORE_OPEN_TOAST = '메인 코어가 열렸다! 한 방이면 끝이다.';
 export function attachCombat(game, effects, hud) {
   const { scene, blocks, rudolph, input } = game;
   const ws = createWeaponState();
-  const debris = createDebris(1500);
+  const debris = createDebris(2500);
   const flights = [];
   let coreCover = null;
   // The core's glow light lives for the whole session; it is dimmed, never removed, because changing the
@@ -27,7 +28,7 @@ export function attachCombat(game, effects, hud) {
   game.firingEnabled = true;
 
   function coreDef() {
-    return game.zone.core;
+    return game.factory.core;
   }
 
   function buildCoreCover() {
@@ -77,6 +78,20 @@ export function attachCombat(game, effects, hud) {
     hud.toast(CORE_OPEN_TOAST, 3500);
   }
 
+  function openGate(i) {
+    const g = game.factory.gates[i];
+    const parts = game.gateParts.get(i) || [];
+    game.gateParts.delete(i);
+    const center = { x: (g.minX + g.maxX) / 2, y: 0.8, z: (g.minZ + g.maxZ) / 2 };
+    for (const r of spawnBurst(debris, parts, center)) blocks.remove(r.handle);
+    effects.explode(center, 1.2);
+    effects.shake(0.5);
+    hud.toast(gateToast(game.factory.zones[i + 1].name), 3000);
+    const reached = Math.max(game.progress.zoneReached, game.state.unlocked);
+    if (reached !== game.progress.zoneReached) game.setProgress({ ...game.progress, zoneReached: reached });
+    game.onProgress(game.progress, 'unlock');
+  }
+
   function burstMachine(id, { reward = true } = {}) {
     if (!destroyMachine(game.state, id)) return false;
     const m = game.state.machines.get(id);
@@ -99,8 +114,11 @@ export function attachCombat(game, effects, hud) {
       coreLit = false;
       coreLight.intensity = 0;
       game.onModeEvent('coreDestroyed');
-    } else if (updateCoreOpen(game.state)) {
-      openCore();
+    } else {
+      for (const e of updateUnlocks(game.state)) {
+        if (e.type === 'gate') openGate(e.zone);
+        else openCore();
+      }
     }
     return true;
   }
@@ -128,7 +146,7 @@ export function attachCombat(game, effects, hud) {
     let best = null;
     let bestD = Infinity;
     for (const [, m] of game.state.machines) {
-      if (!m.alive || (m.def.isCore && !game.state.coreOpen)) continue;
+      if (!isHittable(game.state, m)) continue;
       const dd = Math.hypot(m.def.x - p.x, m.def.z - p.z);
       if (dd < bestD) { bestD = dd; best = m.def; }
     }
@@ -166,7 +184,7 @@ export function attachCombat(game, effects, hud) {
       }
     }
 
-    for (const r of stepDebris(debris, dt, game.zone.bounds, { expire: !game.keepDebris })) blocks.remove(r.handle);
+    for (const r of stepDebris(debris, dt, game.factory.bounds, { expire: !game.keepDebris })) blocks.remove(r.handle);
     for (const p of debris.items) blocks.set(p.handle, { x: p.x, y: p.y, z: p.z, rx: p.rx, ry: p.ry, rz: p.rz, scale: p.scale });
 
     coreLight.intensity = coreLit ? 5 + Math.sin(game.time * 5) * 2.5 : 0;
