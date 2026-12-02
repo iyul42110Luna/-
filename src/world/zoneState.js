@@ -106,6 +106,37 @@ export function obstacles(state) {
   return out;
 }
 
+/** Does segment a->b cross the rectangle? (slab clipping) */
+function segmentHitsRect(a, b, r) {
+  let t0 = 0;
+  let t1 = 1;
+  for (const [p, d, lo, hi] of [[a.x, b.x - a.x, r.minX, r.maxX], [a.z, b.z - a.z, r.minZ, r.maxZ]]) {
+    if (Math.abs(d) < 1e-12) {
+      if (p < lo || p > hi) return false;
+      continue;
+    }
+    let ta = (lo - p) / d;
+    let tb = (hi - p) / d;
+    if (ta > tb) [ta, tb] = [tb, ta];
+    t0 = Math.max(t0, ta);
+    t1 = Math.min(t1, tb);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+
+/** Hittable machines whose footprint, widened by `halfWidth`, the segment a->b crosses. */
+export function machinesOnSegment(state, a, b, halfWidth) {
+  const hits = [];
+  for (const [id, m] of state.machines) {
+    if (!isHittable(state, m)) continue;
+    const f = footprint(m.def);
+    const r = { minX: f.minX - halfWidth, maxX: f.maxX + halfWidth, minZ: f.minZ - halfWidth, maxZ: f.maxZ + halfWidth };
+    if (segmentHitsRect(a, b, r)) hits.push(id);
+  }
+  return hits;
+}
+
 function blocked(rects, x, z, radius) {
   return rects.some((f) => x > f.minX - radius && x < f.maxX + radius && z > f.minZ - radius && z < f.maxZ + radius);
 }
