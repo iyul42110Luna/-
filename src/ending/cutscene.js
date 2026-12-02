@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { box } from '../render/factoryScene.js';
-import { phaseAt, phaseProgress } from './timeline.js';
+import { phaseAt, phaseProgress, collapseSchedule } from './timeline.js';
 
 const ease = (k) => 1 - (1 - k) ** 3;
 const smooth = (k) => k * k * (3 - 2 * k);
@@ -69,7 +69,7 @@ function buildSleigh() {
  * Santa returns to the wrecked factory and despairs. update(dt) returns true once finished.
  * `screens.showEnding()` is called when the title phase begins.
  */
-export function createCutscene(game, { lights, screens }) {
+export function createCutscene(game, { lights, screens, effects }) {
   const { scene, camera, rudolph, zone } = game;
   const b = zone.bounds;
   const cx = (b.minX + b.maxX) / 2;
@@ -78,8 +78,8 @@ export function createCutscene(game, { lights, screens }) {
   let titleShown = false;
   let finished = false;
 
-  const pending = [...game.state.machines.values()].filter((m) => m.alive).map((m) => m.def.id);
-  let nextBurst = 0.1;
+  const standing = [...game.state.machines.values()].filter((m) => m.alive).map((m) => m.def.id);
+  const pending = collapseSchedule(standing, b);
 
   const bg0 = scene.background.clone();
   const bg1 = new THREE.Color(0x0b1020);
@@ -132,9 +132,14 @@ export function createCutscene(game, { lights, screens }) {
     const phase = phaseAt(t);
 
     // 1. everything left blows up in a chain
-    while (pending.length && t >= nextBurst) {
-      game.burstMachine(pending.shift(), { reward: false });
-      nextBurst += pending.length > 30 ? 0.05 : 0.15;
+    while (pending.length && t >= pending[0].t) {
+      const e = pending.shift();
+      if (e.id) {
+        game.burstMachine(e.id, { reward: false });
+      } else {
+        effects.explode({ x: e.x, y: 0.5, z: e.z }, 1.1);
+        effects.shake(0.45);
+      }
     }
 
     // 2. night falls, Rudolph sneaks to the far corner

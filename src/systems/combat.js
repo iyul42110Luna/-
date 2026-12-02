@@ -18,7 +18,11 @@ export function attachCombat(game, effects, hud) {
   const debris = createDebris(1500);
   const flights = [];
   let coreCover = null;
-  let coreLight = null;
+  // The core's glow light lives for the whole session; it is dimmed, never removed, because changing the
+  // number of lights forces every material's shader to recompile (a visible hitch right at the climax).
+  const coreLight = new THREE.PointLight(0xff3b3b, 0, 9, 1.5);
+  scene.add(coreLight);
+  let coreLit = false;
   let lastClosedHint = -Infinity;
   game.firingEnabled = true;
 
@@ -27,8 +31,7 @@ export function attachCombat(game, effects, hud) {
   }
 
   function buildCoreCover() {
-    if (coreCover) scene.remove(coreCover);
-    if (coreLight) scene.remove(coreLight);
+    if (coreCover) disposeCover();
     const d = coreDef();
     const f = footprint(d);
     const w = f.maxX - f.minX + 0.6;
@@ -42,9 +45,14 @@ export function attachCombat(game, effects, hud) {
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(coreCover.geometry), new THREE.LineBasicMaterial({ color: 0xb3e5fc }));
     coreCover.add(edges);
     scene.add(coreCover);
-    coreLight = new THREE.PointLight(0xff3b3b, 6, 9, 1.5);
     coreLight.position.set(d.x, h + 1, d.z);
-    scene.add(coreLight);
+    coreLit = true;
+  }
+
+  function disposeCover() {
+    scene.remove(coreCover);
+    coreCover.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+    coreCover = null;
   }
 
   function openCore() {
@@ -62,8 +70,7 @@ export function attachCombat(game, effects, hud) {
         shell.push({ x, y, z, handle: blocks.add({ x, y, z, color: 0x81d4fa }) });
       }
       for (const r of spawnBurst(debris, shell, { x: p.x, y: 1, z: p.z })) blocks.remove(r.handle);
-      scene.remove(coreCover);
-      coreCover = null;
+      disposeCover();
       effects.explode({ x: d.x, y: 2, z: d.z }, 1.2);
       effects.shake(0.5);
     }
@@ -89,7 +96,8 @@ export function attachCombat(game, effects, hud) {
       effects.pickups(center, 'star', Math.min(4, r.stars));
     }
     if (d.isCore) {
-      if (coreLight) { scene.remove(coreLight); coreLight = null; }
+      coreLit = false;
+      coreLight.intensity = 0;
       game.onModeEvent('coreDestroyed');
     } else if (updateCoreOpen(game.state)) {
       openCore();
@@ -161,7 +169,7 @@ export function attachCombat(game, effects, hud) {
     for (const r of stepDebris(debris, dt, game.zone.bounds, { expire: !game.keepDebris })) blocks.remove(r.handle);
     for (const p of debris.items) blocks.set(p.handle, { x: p.x, y: p.y, z: p.z, rx: p.rx, ry: p.ry, rz: p.rz, scale: p.scale });
 
-    if (coreLight) coreLight.intensity = 5 + Math.sin(game.time * 5) * 2.5;
+    coreLight.intensity = coreLit ? 5 + Math.sin(game.time * 5) * 2.5 : 0;
     effects.update(dt);
   }
 

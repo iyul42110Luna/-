@@ -11,8 +11,16 @@ export function mat(color, emissive = 0) {
   return matCache.get(key);
 }
 
+// Geometries are shared by size so short-lived objects (gift bombs, cutscene props) never leak GPU buffers.
+const geoCache = new Map();
+function boxGeo(w, h, d) {
+  const key = `${w}|${h}|${d}`;
+  if (!geoCache.has(key)) geoCache.set(key, new THREE.BoxGeometry(w, h, d));
+  return geoCache.get(key);
+}
+
 export function box(parent, w, h, d, color, x, y, z, emissive = 0) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, emissive));
+  const m = new THREE.Mesh(boxGeo(w, h, d), mat(color, emissive));
   m.position.set(x, y, z);
   m.castShadow = true;
   m.receiveShadow = true;

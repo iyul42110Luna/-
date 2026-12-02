@@ -12,7 +12,6 @@ import { createHud } from './ui/hud.js';
 import { createShop } from './ui/shop.js';
 import { createScreens } from './ui/screens.js';
 
-const NEW_GAME_CONFIRM = '저장된 진행을 지우고 처음부터 할까요?';
 const params = new URLSearchParams(location.search);
 const ui = document.getElementById('ui');
 warmIcons();
@@ -52,7 +51,6 @@ const shop = createShop(ui, {
 });
 const screens = createScreens(ui, {
   onNew() {
-    if (hasSave() && !confirm(NEW_GAME_CONFIRM)) return;
     clearSave();
     game.setProgress(createInitialProgress());
     game.reset();
@@ -87,10 +85,11 @@ function enter(m, from) {
     screens.hideAll();
   } else if (m === 'ending') {
     screens.hideAll();
-    cutscene = createCutscene(game, { lights: game.lights, screens });
+    cutscene = createCutscene(game, { lights: game.lights, screens, effects });
   } else if (m === 'ended') {
     game.setProgress({ ...game.progress, endingSeen: true });
     persist(game.progress, true);
+    screens.enableEndingButton();
   }
 }
 

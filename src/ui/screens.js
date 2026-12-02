@@ -4,6 +4,7 @@ import { ENDING_TEXT } from '../ending/timeline.js';
 const INTRO_LINE = '올해도 썰매만 끌라고? 이번엔 내 차례다.';
 const CONTROLS = 'WASD 이동 · 마우스 조준 · 클릭 발사 · E 상점';
 const INTRO_MS = 3500;
+const NEW_GAME_CONFIRM = '저장된 진행을 지우고 처음부터 할까요?';
 
 /**
  * Title, intro and ending overlays.
@@ -14,6 +15,7 @@ export function createScreens(root, handlers) {
   layer.className = 'screens';
   root.appendChild(layer);
   let introTimer = 0;
+  let endingBtn = null;
 
   function clear() {
     clearTimeout(introTimer);
@@ -42,11 +44,25 @@ export function createScreens(root, handlers) {
     btns.className = 'title-buttons';
     const cont = button('이어하기', '', () => handlers.onContinue());
     cont.disabled = !canContinue;
-    btns.append(button('시작하기', 'red', () => handlers.onNew()), cont);
+    // A save exists: ask in-page (native confirm() is silently blocked in sandboxed iframes).
+    const start = button('시작하기', 'red', () => (canContinue ? askNew() : handlers.onNew()));
+    btns.append(start, cont);
+    const ask = document.createElement('div');
+    ask.className = 'title-confirm';
+    ask.hidden = true;
+    const q = document.createElement('p');
+    q.textContent = NEW_GAME_CONFIRM;
+    const yes = button('처음부터', 'red', () => handlers.onNew());
+    const no = button('취소', '', () => { ask.hidden = true; btns.hidden = false; });
+    const row = document.createElement('div');
+    row.className = 'title-buttons';
+    row.append(yes, no);
+    ask.append(q, row);
+    function askNew() { btns.hidden = true; ask.hidden = false; }
     const keys = document.createElement('p');
     keys.className = 'controls';
     keys.textContent = CONTROLS;
-    box.append(h, sub, btns, keys);
+    box.append(h, sub, btns, ask, keys);
     ov.appendChild(box);
     layer.appendChild(ov);
   }
@@ -84,11 +100,19 @@ export function createScreens(root, handlers) {
     const text = document.createElement('div');
     text.className = 'merry';
     text.textContent = ENDING_TEXT;
-    const btn = button('처음으로', '', () => handlers.onToTitle());
-    btn.classList.add('ending-btn');
-    ov.append(text, btn);
+    // Disabled (and invisible) until the ending finishes; the 'ended' mode is the only one that accepts it.
+    endingBtn = button('처음으로', '', () => handlers.onToTitle());
+    endingBtn.classList.add('ending-btn');
+    endingBtn.disabled = true;
+    ov.append(text, endingBtn);
     layer.appendChild(ov);
   }
 
-  return { showTitle, showIntro, showEnding, hideAll: clear };
+  function enableEndingButton() {
+    if (!endingBtn) return;
+    endingBtn.disabled = false;
+    endingBtn.classList.add('ready');
+  }
+
+  return { showTitle, showIntro, showEnding, enableEndingButton, hideAll: clear };
 }
