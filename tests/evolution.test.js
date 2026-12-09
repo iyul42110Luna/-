@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { currentWeapon, nextWeapon, remainingToEvolve, evolveIfReady, evolveToast } from '../src/weapons/evolution.js';
+import { currentWeapon, nextWeapon, canEvolve, evolve, evolveToast, EVOLVE_STARS } from '../src/weapons/evolution.js';
 import { createInitialProgress } from '../src/state/progress.js';
 import { UPGRADES } from '../src/config.js';
 
@@ -25,34 +25,39 @@ describe('current weapon', () => {
   });
 });
 
-describe('evolution', () => {
-  test('remaining upgrades until the next evolution', () => {
-    expect(remainingToEvolve(fresh())).toBe(12);
-    const p = fresh();
-    expect(remainingToEvolve({ ...p, upgrades: { ...p.upgrades, bombRange: 5, bombCount: 1 } })).toBe(6);
+describe('evolution with stars from stage clears', () => {
+  test('costs one star', () => {
+    expect(EVOLVE_STARS).toBe(1);
   });
 
-  test('nothing happens until every upgrade of the current weapon is maxed', () => {
-    const p = { ...fresh(), upgrades: { ...fresh().upgrades, bombRange: 5, bombRate: 5, bombCount: 1 } };
-    expect(evolveIfReady(p)).toEqual({ progress: p, evolved: null });
+  test('needs a star and a next weapon', () => {
+    expect(canEvolve(fresh())).toBe(false);
+    expect(canEvolve({ ...fresh(), stars: 1 })).toBe(true);
+    expect(canEvolve({ ...unlock(fresh(), 'laser', 'cane', 'ornament'), stars: 5 })).toBe(false);
   });
 
-  test('maxing the gift bomb evolves into the laser', () => {
-    const { progress, evolved } = evolveIfReady(maxOut(fresh(), 'bomb'));
+  test('spends a star and moves to the next weapon, whatever the upgrades', () => {
+    const { progress, evolved } = evolve({ ...fresh(), stars: 2 });
     expect(evolved).toEqual({ from: 'bomb', to: 'laser' });
+    expect(progress.stars).toBe(1);
     expect(currentWeapon(progress)).toBe('laser');
-    expect(progress.unlocked.laser).toBe(true);
   });
 
-  test('the ornament grenade is final', () => {
-    const p = maxOut(unlock(fresh(), 'laser', 'cane', 'ornament'), 'ornament');
-    expect(evolveIfReady(p)).toEqual({ progress: p, evolved: null });
-    expect(remainingToEvolve(p)).toBe(0);
-  });
-
-  test('evolving does not mutate its input', () => {
+  test('maxing every upgrade no longer evolves on its own', () => {
     const p = maxOut(fresh(), 'bomb');
-    evolveIfReady(p);
+    expect(canEvolve(p)).toBe(false);
+    expect(currentWeapon(p)).toBe('bomb');
+  });
+
+  test('without a star nothing changes', () => {
+    const p = fresh();
+    expect(evolve(p)).toEqual({ progress: p, evolved: null });
+  });
+
+  test('does not mutate its input', () => {
+    const p = { ...fresh(), stars: 1 };
+    evolve(p);
+    expect(p.stars).toBe(1);
     expect(p.unlocked.laser).toBe(false);
   });
 

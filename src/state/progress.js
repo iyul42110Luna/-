@@ -87,7 +87,8 @@ export function deriveStats(progress) {
 
 /** @param {number} blockCount @param {number} gearMult */
 export function rewardForMachine(blockCount, gearMult) {
-  return { gears: Math.round(blockCount * gearMult), stars: Math.max(1, Math.floor(blockCount / 40)) };
+  // stars come only from clearing a stage (see weapons/evolution.js), never from machines
+  return { gears: Math.round(blockCount * gearMult), stars: 0 };
 }
 
 /** @param {Progress} progress @param {{gears: number, stars: number}} reward @returns {Progress} */

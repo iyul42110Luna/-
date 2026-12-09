@@ -64,6 +64,26 @@ describe('zone gates', () => {
     expect(game.burstMachine(FACTORY.zones[1].objects[0].id, { reward: false })).toBe(true);
   });
 
+  test('each stage clear (gate opening) gives one star and reports the gate', () => {
+    const { game } = fakeGame();
+    const opened = [];
+    game.onGate = (i) => opened.push(i);
+    expect(game.progress.stars).toBe(0);
+    wreckZone(game, 0);
+    expect(game.progress.stars).toBe(1);
+    expect(opened).toEqual([0]);
+    wreckZone(game, 1);
+    expect(game.progress.stars).toBe(2);
+    expect(opened).toEqual([0, 1]);
+  });
+
+  test('wrecking machines gives gears but no stars', () => {
+    const { game } = fakeGame();
+    game.burstMachine(FACTORY.zones[0].objects[0].id);
+    expect(game.progress.gears).toBeGreaterThan(0);
+    expect(game.progress.stars).toBe(0);
+  });
+
   test('all four zones, then the core, ends the game', () => {
     const { game, events, toasts } = fakeGame();
     for (const i of [0, 1, 2, 3]) wreckZone(game, i);

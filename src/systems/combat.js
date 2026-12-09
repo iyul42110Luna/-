@@ -87,7 +87,10 @@ export function attachCombat(game, effects, hud) {
     hud.toast(gateToast(game.factory.zones[i + 1].name), 3000);
     const reached = Math.max(game.progress.zoneReached, game.state.unlocked);
     if (reached !== game.progress.zoneReached) game.setProgress({ ...game.progress, zoneReached: reached });
+    // clearing a stage is the only way to earn stars; a star evolves the weapon
+    game.setProgress({ ...game.progress, stars: game.progress.stars + 1 });
     game.onProgress(game.progress, 'unlock');
+    game.onGate?.(i);
   }
 
   /** fx:false bursts without flash/shake/pickups (used for off-screen wreckage in the ending). */

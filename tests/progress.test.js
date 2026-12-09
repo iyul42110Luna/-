@@ -54,8 +54,9 @@ describe('deriveStats', () => {
 
 describe('rewards', () => {
   test('rewardForMachine scales with block count', () => {
-    expect(rewardForMachine(36, 1)).toEqual({ gears: 36, stars: 1 });
-    expect(rewardForMachine(120, 1.5)).toEqual({ gears: 180, stars: 3 });
+    // stars now come only from clearing a stage, never from machines
+    expect(rewardForMachine(36, 1)).toEqual({ gears: 36, stars: 0 });
+    expect(rewardForMachine(120, 1.5)).toEqual({ gears: 180, stars: 0 });
   });
 
   test('addReward adds currencies', () => {

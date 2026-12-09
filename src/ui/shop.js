@@ -1,7 +1,7 @@
 import { UPGRADES } from '../config.js';
 import { upgradeCost, canBuy } from '../state/progress.js';
 import { WEAPONS, weaponById } from '../weapons/catalog.js';
-import { currentWeapon, nextWeapon, remainingToEvolve } from '../weapons/evolution.js';
+import { currentWeapon, nextWeapon, canEvolve, EVOLVE_STARS } from '../weapons/evolution.js';
 import { drawIcon } from './icons.js';
 import { weaponLevel, weaponMaxLevel, weaponTier } from '../weapons/looks.js';
 
@@ -32,7 +32,7 @@ function makeRow(name, iconKey, onClick) {
  * Upgrade shop overlay: how far the next evolution is, then the current weapon's upgrades and the
  * shared ones (gears). Other weapons' groups stay hidden.
  */
-export function createShop(root, { getProgress, onBuy, onClose }) {
+export function createShop(root, { getProgress, onBuy, onEvolve, onClose }) {
   const overlay = el('div', 'overlay');
   overlay.style.display = 'none';
   const panel = el('div', 'panel');
@@ -44,7 +44,12 @@ export function createShop(root, { getProgress, onBuy, onClose }) {
   const haveStars = el('span');
   sub.append('가진 톱니', drawIcon('gear', 18), haveGears, '  별', drawIcon('star', 18), haveStars);
 
-  const evolveLine = el('p', 'evolve-line');
+  const evolveLine = el('div', 'evolve-line');
+  const evolveText = el('span', 'evolve-text');
+  const evolveBtn = el('button', 'btn red');
+  evolveBtn.append('진화 ', drawIcon('star', 16), ` ${EVOLVE_STARS}`);
+  evolveBtn.addEventListener('click', () => onEvolve());
+  evolveLine.append(evolveText, evolveBtn);
   const list = el('div', 'shop-list');
 
   // --- upgrades, one group per weapon, then the shared ones
@@ -87,9 +92,9 @@ export function createShop(root, { getProgress, onBuy, onClose }) {
 
     const current = currentWeapon(p);
     const next = nextWeapon(p);
-    evolveLine.textContent = next
-      ? `다음 진화: ${weaponById(next).name} (남은 강화 ${remainingToEvolve(p)})`
-      : `최종 무기: ${weaponById(current).name}`;
+    evolveText.textContent = next ? `다음 진화: ${weaponById(next).name}` : `최종 무기: ${weaponById(current).name}`;
+    evolveBtn.style.display = next ? '' : 'none';
+    evolveBtn.disabled = !canEvolve(p);
 
     for (const { group, weapon, badge } of Object.values(groups)) {
       group.style.display = weapon && weapon !== current ? 'none' : '';

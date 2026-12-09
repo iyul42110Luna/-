@@ -12,7 +12,7 @@ const { createInitialProgress } = await import('../src/state/progress.js');
 
 function shopWith(progress) {
   document.body.innerHTML = '<div id="ui"></div>';
-  const handlers = { onBuy: vi.fn(), onUnlock: vi.fn(), onClose: vi.fn() };
+  const handlers = { onBuy: vi.fn(), onEvolve: vi.fn(), onClose: vi.fn() };
   let p = progress;
   const shop = createShop(document.getElementById('ui'), { getProgress: () => p, ...handlers });
   shop.open();
@@ -45,15 +45,25 @@ describe('shop: one evolving weapon', () => {
     expect(shown(row('부메랑 연사'))).toBe(false);
   });
 
-  test('tells how far the next evolution is', () => {
+  test('shows the next evolution and its star price', () => {
     const base = createInitialProgress();
     const { setProgress } = shopWith(base);
-    const line = () => document.querySelector('.evolve-line').textContent;
-    expect(line()).toBe('다음 진화: 빨간 코 레이저 (남은 강화 12)');
-    setProgress({ ...base, upgrades: { ...base.upgrades, bombRange: 5, bombRate: 2 } });
-    expect(line()).toBe('다음 진화: 빨간 코 레이저 (남은 강화 5)');
+    const line = () => document.querySelector('.evolve-line .evolve-text').textContent;
+    expect(line()).toBe('다음 진화: 빨간 코 레이저');
     setProgress({ ...base, unlocked: { laser: true, cane: true, ornament: true } });
     expect(line()).toBe('최종 무기: 장식볼 수류탄');
+    expect(document.querySelector('.evolve-line button').style.display).toBe('none');
+  });
+
+  test('the evolve button needs a star and calls onEvolve', () => {
+    const base = createInitialProgress();
+    const { setProgress, handlers } = shopWith(base);
+    const btn = () => document.querySelector('.evolve-line button');
+    expect(btn().disabled).toBe(true);
+    setProgress({ ...base, stars: 1 });
+    expect(btn().disabled).toBe(false);
+    btn().click();
+    expect(handlers.onEvolve).toHaveBeenCalledTimes(1);
   });
 });
 

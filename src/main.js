@@ -3,7 +3,7 @@ import { UPGRADES } from './config.js';
 import { createGame } from './game.js';
 import { loadProgress, saveProgress, hasSave, clearSave } from './state/save.js';
 import { buyUpgrade, createInitialProgress } from './state/progress.js';
-import { evolveIfReady, evolveToast } from './weapons/evolution.js';
+import { evolve, evolveToast } from './weapons/evolution.js';
 import { zoneRatio } from './world/zoneState.js';
 import { nextMode } from './systems/modes.js';
 import { attachCombat } from './systems/combat.js';
@@ -51,14 +51,19 @@ const shop = createShop(ui, {
     const bought = buyUpgrade(before, id);
     if (bought === before) return;
     for (const up of tierUps(before, bought)) hud.toast(tierToast(up), 3000);
-    // maxing every upgrade of the current weapon evolves it into the next one
-    const { progress: next, evolved } = evolveIfReady(bought);
-    if (evolved) hud.toast(evolveToast(evolved), 4000);
+    game.setProgress(bought);
+    game.onProgress(bought, 'buy');
+    shop.render();
+  },
+  onEvolve: () => {
+    // a star earned by clearing a stage turns the weapon into the next one
+    const { progress: next, evolved } = evolve(game.progress);
+    if (!evolved) return;
+    hud.toast(evolveToast(evolved), 4000);
     game.setProgress(next);
     game.onProgress(next, 'buy');
     shop.render();
   },
-
   onClose: () => dispatch('toggleShop'),
 });
 const screens = createScreens(ui, {
@@ -110,6 +115,12 @@ function dispatch(event) {
   if (m !== mode) enter(m, mode);
 }
 
+// Stage clear: a gate opened and a star was earned -> open the shop so the weapon can evolve.
+game.onGate = () => {
+  hud.toast('스테이지 클리어! 별 +1 · 상점에서 무기를 진화할 수 있어요', 4000);
+  if (mode === 'playing') dispatch('toggleShop');
+};
+
 game.hooks.push((dt) => {
   if (game.input.takePressed('KeyE')) dispatch('toggleShop');
   if (cutscene && mode === 'ending' && cutscene.update(dt)) dispatch('endingDone');
@@ -159,6 +170,8 @@ if (params.has('maxed')) {
 if (params.has('weapon')) game.selectWeapon(params.get('weapon'));
 if (params.has('sim')) game.fastForward(Number(params.get('sim')) || 0);
 if (params.has('shop')) dispatch('toggleShop');
+// ?clickevolve presses the shop's evolve button (checks the real evolve wiring headlessly)
+if (params.has('clickevolve')) document.querySelector('.evolve-line button')?.click();
 
 // ?fps shows a frame counter (for checking smoothness on a real laptop)
 if (params.has('fps')) {
