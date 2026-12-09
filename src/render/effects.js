@@ -47,10 +47,19 @@ export function createEffects(scene, game) {
     pickups.push({ mesh: m, t: 0, delay: 0, from: new THREE.Vector3(), mid: new THREE.Vector3(), active: false });
   }
 
+  let confettiScale = 1;
+  let shakeOn = true;
+  /** Low-spec mode trims confetti; the player can turn screen shake off. */
+  function setQuality({ confettiScale: c = 1, shake: s = true } = {}) {
+    confettiScale = c;
+    shakeOn = s;
+    if (!s) { shakeT = 0; shakeAmp = 0; game.shakeOffset?.set(0, 0, 0); }
+  }
+
   function explode(at, scale = 1) {
     flash.position.set(at.x, at.y + 1.5, at.z + 1);
     flash.intensity = Math.max(flash.intensity, 70 + 40 * scale);
-    const n = Math.round(CONFETTI_PER_BURST * Math.min(scale, 1.5));
+    const n = Math.round(CONFETTI_PER_BURST * Math.min(scale, 1.5) * confettiScale);
     for (let k = 0; k < n; k++) {
       const c = conf[confNext];
       confNext = (confNext + 1) % CONFETTI_MAX;
@@ -63,6 +72,7 @@ export function createEffects(scene, game) {
   }
 
   function shake(amount = 0.4) {
+    if (!shakeOn) return;
     shakeT = Math.max(shakeT, 0.4);
     shakeAmp = Math.max(shakeAmp, amount);
   }
@@ -133,5 +143,5 @@ export function createEffects(scene, game) {
     }
   }
 
-  return { explode, shake, pickups: spawnPickups, update };
+  return { explode, shake, pickups: spawnPickups, update, setQuality };
 }

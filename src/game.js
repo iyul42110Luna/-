@@ -91,6 +91,13 @@ export function createGame({ container, progress, onProgress = () => {}, onModeE
   game.setUnlocked = (n) => setUnlocked(game.state, n);
   game.setProgress = (p) => { game.progress = p; game.stats = deriveStats(p); };
   game.setPaused = (v) => { game.paused = v; if (v) input.stopFiring(); };
+  /** Low-spec switch: render scale, the sun's shadow and the debris cap (see state/settings.js qualityFor). */
+  game.applyQuality = ({ debrisCap, shadows, pixelRatio }) => {
+    renderer.setPixelRatio(pixelRatio);
+    world.sun.castShadow = shadows;
+    if (game.debris) game.debris.max = debrisCap;
+    resize();
+  };
   game.cameraOffset = CAM_OFFSET;
   game.shakeOffset = new THREE.Vector3();
 

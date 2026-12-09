@@ -97,6 +97,7 @@ export function attachCombat(game, effects, hud) {
   function burstMachine(id, { reward = true, fx = true } = {}) {
     if (!destroyMachine(game.state, id)) return false;
     const m = game.state.machines.get(id);
+    game.onBurst?.(m.def);
     const d = m.def;
     const parts = game.machineParts.get(id) || [];
     game.machineParts.delete(id);
@@ -129,11 +130,15 @@ export function attachCombat(game, effects, hud) {
     return true;
   }
 
-  /** Burst everything within `radius` of (x, z). Explains a miss on a locked zone or the covered core. */
+  /**
+   * Burst everything within `radius` of (x, z); returns how many burst (0 is falsy).
+   * Explains a miss on a locked zone or the covered core.
+   */
   function blastAt(x, z, radius) {
     effects.explode({ x, y: 0.3, z }, 0.35);
-    let any = false;
-    for (const id of machinesInRadius(game.state, x, z, radius)) any = burstMachine(id) || any;
+    let count = 0;
+    for (const id of machinesInRadius(game.state, x, z, radius)) if (burstMachine(id)) count++;
+    const any = count > 0;
     if (!any && zoneIndexAt(game.state, x) >= game.state.unlocked && game.time - lastLockedHint > 3) {
       lastLockedHint = game.time;
       hud.toast(LOCKED_HINT);
@@ -147,7 +152,7 @@ export function attachCombat(game, effects, hud) {
         hud.toast(CORE_CLOSED_HINT);
       }
     }
-    return any;
+    return count;
   }
 
   function update(dt) {

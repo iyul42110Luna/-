@@ -164,6 +164,8 @@ export function buildFactoryScene(scene, factory) {
   return {
     hemi,
     sun,
+    /** Garland bulb meshes (the factory alarm switches some of them off). */
+    bulbs,
     /** Candy-cane shutter blocks for gate i, in world space. */
     gateBlocks(i) {
       const g = factory.gates[i];

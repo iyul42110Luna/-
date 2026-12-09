@@ -48,7 +48,8 @@ function bombRuntime(game) {
         if (f.t >= 1) {
           flights.splice(i, 1);
           game.scene.remove(f.mesh);
-          game.blastAt(f.end.x, f.end.z, game.stats.bombRadius);
+          const kills = game.blastAt(f.end.x, f.end.z, game.stats.bombRadius);
+          game.onShot?.({ weapon: 'bomb', kills });
         }
       }
     },
@@ -96,8 +97,9 @@ function laserRuntime(game) {
     cooldown: (s) => s.laserCooldown,
     fire(origin, aim, start) {
       const s = game.stats;
+      let kills = 0;
       for (const { a, b } of beamEnds(origin, aim, s.laserLength, s.laserCount, BASE.laserSpreadDeg)) {
-        for (const id of machinesOnSegment(game.state, a, b, s.laserHalfWidth)) game.burstMachine(id);
+        for (const id of machinesOnSegment(game.state, a, b, s.laserHalfWidth)) if (game.burstMachine(id)) kills++;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const look = lookFor(game.progress, 'laser');
@@ -109,6 +111,7 @@ function laserRuntime(game) {
         game.scene.add(mesh);
         beams.push({ mesh, life: BEAM_LIFE });
       }
+      game.onShot?.({ weapon: 'laser', kills });
     },
     update(dt) {
       let maxLife = 0;
@@ -178,7 +181,7 @@ function caneRuntime(game) {
       for (const side of caneSides(s.caneCount)) {
         const mesh = makeCane(game.scene, lookFor(game.progress, 'cane'));
         mesh.position.set(origin.x, CANE_HEIGHT, origin.z);
-        flights.push({ mesh, origin: { ...origin }, dir: { x: dx, z: dz }, dist: s.caneDist, side, u: 0 });
+        flights.push({ mesh, origin: { ...origin }, dir: { x: dx, z: dz }, dist: s.caneDist, side, u: 0, kills: 0 });
       }
     },
     update(dt) {
@@ -188,10 +191,11 @@ function caneRuntime(game) {
         const p = canePath(f.origin, f.dir, f.dist, f.side, f.u);
         f.mesh.position.set(p.x, CANE_HEIGHT, p.z);
         f.mesh.rotation.y += dt * 12;
-        for (const id of machinesInRadius(game.state, p.x, p.z, game.stats.caneHitRadius)) game.burstMachine(id);
+        for (const id of machinesInRadius(game.state, p.x, p.z, game.stats.caneHitRadius)) if (game.burstMachine(id)) f.kills++;
         if (f.u >= 1) {
           flights.splice(i, 1);
           game.scene.remove(f.mesh);
+          game.onShot?.({ weapon: 'cane', kills: f.kills });
         }
       }
     },
@@ -247,12 +251,15 @@ function ornamentRuntime(game) {
           balls.splice(i, 1);
           game.scene.remove(b.mesh);
           const { x, z } = b.end;
-          game.blastAt(x, z, game.stats.ornRadius);
+          // one tally per ornament: its own blast plus every shard; reported when the last shard lands
+          const tally = { kills: game.blastAt(x, z, game.stats.ornRadius), left: 0 };
           shardTargets({ x, z }, game.stats.ornShards, BASE.ornShardDist).forEach((to, n) => {
             const mesh = makeShard(game.scene, n);
             mesh.position.set(x, 0.3, z);
-            shards.push({ mesh, from: { x, z }, to, k: 0 });
+            shards.push({ mesh, from: { x, z }, to, k: 0, tally });
+            tally.left++;
           });
+          if (tally.left === 0) game.onShot?.({ weapon: 'ornament', kills: tally.kills });
         }
       }
       for (let i = shards.length - 1; i >= 0; i--) {
@@ -266,7 +273,8 @@ function ornamentRuntime(game) {
         if (s.k >= 1) {
           shards.splice(i, 1);
           drop(s.mesh);
-          game.blastAt(s.to.x, s.to.z, BASE.ornShardRadius);
+          s.tally.kills += game.blastAt(s.to.x, s.to.z, BASE.ornShardRadius);
+          if (--s.tally.left === 0) game.onShot?.({ weapon: 'ornament', kills: s.tally.kills });
         }
       }
     },
@@ -313,6 +321,7 @@ export function attachArsenal(game, effects, hud) {
     rudolph.nod();
     const p = rudolph.group.position;
     rt.fire({ x: p.x, z: p.z }, aim, rudolph.launchPoint());
+    game.onFire?.();
     return true;
   };
 
