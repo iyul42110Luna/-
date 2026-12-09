@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { alarmState, litCount } from '../systems/alarm.js';
 
-const BEACON_Y = 6.5;
+const BEACON_Y = 3.6;
 const SPIN = 5; // rad/s
 
 /**
@@ -14,8 +14,8 @@ export function createAlarm(scene, factory, bulbs) {
   const housingGeo = new THREE.BoxGeometry(0.7, 0.5, 0.4);
   const housingOff = new THREE.MeshStandardMaterial({ color: 0x5a1414 });
   const housingOn = new THREE.MeshStandardMaterial({ color: 0xff2020, emissive: 0xff2020, emissiveIntensity: 1.6 });
-  const beamGeo = new THREE.ConeGeometry(1.4, 6, 12, 1, true);
-  beamGeo.translate(0, -3, 0);
+  const beamGeo = new THREE.ConeGeometry(1.2, 5, 12, 1, true);
+  beamGeo.translate(0, -2.5, 0);
   beamGeo.rotateX(-Math.PI / 2); // tip at the beacon, pointing along +z
   const beamMat = new THREE.MeshBasicMaterial({
     color: 0xff3030, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide,

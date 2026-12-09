@@ -2,7 +2,15 @@ import './ui/ui.css';
 import { UPGRADES } from './config.js';
 import { createGame } from './game.js';
 import { loadProgress, saveProgress, hasSave, clearSave } from './state/save.js';
-import { buyUpgrade, createInitialProgress } from './state/progress.js';
+import { buyUpgrade, createInitialProgress, addReward } from './state/progress.js';
+import { loadSettings, saveSettings, qualityFor, shouldAutoLowSpec } from './state/settings.js';
+import { createPerfWatch } from './systems/perfWatch.js';
+import { createGuide } from './systems/guide.js';
+import { loadAchievements, saveAchievements, createTracker } from './systems/achievements.js';
+import { createAlarm } from './render/alarm.js';
+import { createPauseMenu } from './ui/pauseMenu.js';
+import { createGuideBubble } from './ui/guideBubble.js';
+import { createAchievementPopup } from './ui/achievementPopup.js';
 import { evolve, evolveToast } from './weapons/evolution.js';
 import { zoneRatio } from './world/zoneState.js';
 import { nextMode } from './systems/modes.js';
@@ -38,12 +46,52 @@ const game = createGame({
   container: document.getElementById('app'),
   progress: loadProgress(),
   onProgress: (p, reason) => persist(p, reason !== 'reward'),
-  onModeEvent: (e) => dispatch(e),
+  onModeEvent: (e) => {
+    if (e === 'coreDestroyed' && mode === 'playing') grant(tracker.onCore());
+    dispatch(e);
+  },
 });
 const hud = createHud(ui);
 const effects = createEffects(game.scene, game);
 attachCombat(game, effects, hud);
 attachArsenal(game, effects, hud);
+
+// ---- settings, low-spec mode ----
+const settings = loadSettings();
+if (params.has('lowspec')) settings.lowSpec = true;
+function applySettings() {
+  effects.setQuality({ confettiScale: qualityFor(settings.lowSpec, devicePixelRatio).confettiScale, shake: settings.shake });
+  game.applyQuality(qualityFor(settings.lowSpec, devicePixelRatio));
+}
+applySettings();
+const perf = createPerfWatch();
+
+// ---- achievements ----
+const tracker = createTracker(loadAchievements());
+const popup = createAchievementPopup(ui);
+function grant(unlocks) {
+  if (!unlocks.length) return;
+  for (const u of unlocks) {
+    game.setProgress(addReward(game.progress, { gears: u.gears, stars: 0 }));
+    popup.show(u);
+  }
+  saveAchievements(tracker.state);
+  game.onProgress(game.progress, 'achievement');
+}
+// count only what the player wrecks in play (not the ending's off-screen wreckage)
+game.onBurst = () => { if (mode === 'playing') grant(tracker.onBurst()); };
+game.onShot = (shot) => { if (mode === 'playing') grant(tracker.onShot(shot)); };
+game.onGate = (i) => {
+  if (mode === 'playing') grant(tracker.onGate({ zone: i, time: game.time, unlocked: game.state.unlocked }));
+};
+
+// ---- first-run guide ----
+const guide = createGuide(settings.guideDone && !params.has('guide'));
+const bubble = createGuideBubble(ui);
+game.onFire = () => { if (mode === 'playing') guide.notify('fired'); };
+
+// ---- factory alarm ----
+const alarm = createAlarm(game.scene, game.factory, game.lights.bulbs);
 const shop = createShop(ui, {
   getProgress: () => game.progress,
   onBuy: (id) => {
@@ -66,16 +114,40 @@ const shop = createShop(ui, {
   },
   onClose: () => dispatch('toggleShop'),
 });
+const pauseMenu = createPauseMenu(ui, {
+  getSettings: () => settings,
+  getAchievements: () => tracker.state,
+  onResume: () => dispatch('resume'),
+  onToggleShake() {
+    settings.shake = !settings.shake;
+    saveSettings(settings);
+    applySettings();
+    pauseMenu.render();
+  },
+  onToggleLowSpec() {
+    settings.lowSpec = !settings.lowSpec;
+    if (!settings.lowSpec) settings.lowSpecUserOff = true; // never switch it back on by itself
+    saveSettings(settings);
+    applySettings();
+    pauseMenu.render();
+  },
+  onToTitle() {
+    persist(game.progress, true);
+    dispatch('toTitle');
+  },
+});
 const screens = createScreens(ui, {
   onNew() {
     clearSave();
     game.setProgress(createInitialProgress());
     game.reset(1);
+    tracker.startNewGame(game.time);
     dispatch('start');
   },
   onContinue() {
     game.setProgress(loadProgress());
     game.reset(game.progress.zoneReached);
+    tracker.continueGame();
     dispatch('start');
     dispatch('introDone');
   },
@@ -85,12 +157,15 @@ const screens = createScreens(ui, {
 
 function enter(m, from) {
   mode = m;
-  game.setPaused(m === 'title' || m === 'shop');
+  game.setPaused(m === 'title' || m === 'shop' || m === 'paused');
   game.controlsEnabled = m === 'playing';
   game.firingEnabled = m === 'playing';
-  hud.show(m === 'intro' || m === 'playing' || m === 'shop');
+  hud.show(m === 'intro' || m === 'playing' || m === 'shop' || m === 'paused');
   if (m === 'shop') shop.open();
   else shop.close();
+  if (m === 'paused') pauseMenu.open();
+  else pauseMenu.close();
+  if (m === 'shop') guide.notify('shopOpened');
 
   if (m === 'title') {
     if (cutscene) { cutscene.dispose(); cutscene = null; }
@@ -115,13 +190,18 @@ function dispatch(event) {
   if (m !== mode) enter(m, mode);
 }
 
-// Stage clear: a gate opened and a star was earned -> open the shop so the weapon can evolve.
-game.onGate = () => {
+// Stage clear: record achievements first (they only count while playing), then open the shop so the
+// weapon can evolve with the star just earned.
+const onGateAchievements = game.onGate;
+game.onGate = (i) => {
+  onGateAchievements?.(i);
   hud.toast('스테이지 클리어! 별 +1 · 상점에서 무기를 진화할 수 있어요', 4000);
   if (mode === 'playing') dispatch('toggleShop');
 };
 
+let lastWeapon = game.weaponId;
 game.hooks.push((dt) => {
+  if (game.input.takePressed('Escape')) dispatch('pause');
   if (game.input.takePressed('KeyE')) dispatch('toggleShop');
   if (cutscene && mode === 'ending' && cutscene.update(dt)) dispatch('endingDone');
   const currentZone = game.currentZone();
@@ -133,6 +213,31 @@ game.hooks.push((dt) => {
     weaponName: weaponById(game.weaponId).name,
     weaponId: game.weaponId,
   });
+  alarm.update(dt, currentZone.index, zoneRatio(game.state, currentZone.index));
+
+  if (game.weaponId !== lastWeapon) {
+    lastWeapon = game.weaponId;
+    if (mode === 'playing' || mode === 'shop') grant(tracker.onWeapon(game.weaponId));
+  }
+
+  if (mode === 'playing') {
+    if (perf.sample(dt) === 'low' && shouldAutoLowSpec(settings)) {
+      settings.lowSpec = true;
+      saveSettings(settings);
+      applySettings();
+      hud.toast('저사양 모드를 켰어요 (Esc에서 끌 수 있어요)', 4000);
+    }
+    const k = game.input.keys;
+    if (k.has('KeyW') || k.has('KeyA') || k.has('KeyS') || k.has('KeyD')) guide.notify('moved');
+    guide.tick(dt);
+  }
+  const tip = mode === 'playing' ? guide.current() : null;
+  if (tip) bubble.show(tip.text);
+  else bubble.hide();
+  if (guide.finished && !settings.guideDone) {
+    settings.guideDone = true;
+    saveSettings(settings);
+  }
 });
 
 addEventListener('visibilitychange', () => { if (document.hidden) persist(game.progress, true); });
@@ -172,6 +277,7 @@ if (params.has('sim')) game.fastForward(Number(params.get('sim')) || 0);
 if (params.has('shop')) dispatch('toggleShop');
 // ?clickevolve presses the shop's evolve button (checks the real evolve wiring headlessly)
 if (params.has('clickevolve')) document.querySelector('.evolve-line button')?.click();
+if (params.has('pause')) dispatch('pause');
 
 // ?fps shows a frame counter (for checking smoothness on a real laptop)
 if (params.has('fps')) {

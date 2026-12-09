@@ -2,7 +2,7 @@ import { drawIcon } from './icons.js';
 import { ENDING_TEXT } from '../ending/timeline.js';
 
 const INTRO_LINE = '올해도 썰매만 끌라고? 이번엔 내 차례다.';
-const CONTROLS = 'WASD 이동 · 마우스 조준 · 클릭 발사 · E 상점';
+const CONTROLS = 'WASD 이동 · 마우스 조준 · 클릭 발사 · E 상점 · Esc 일시정지';
 const INTRO_MS = 3500;
 const NEW_GAME_CONFIRM = '저장된 진행을 지우고 처음부터 할까요?';
 
