@@ -1,6 +1,7 @@
 import { UPGRADES } from '../config.js';
-import { upgradeCost, canBuy, isUnlocked, canUnlock } from '../state/progress.js';
-import { WEAPONS, LOCKABLE, weaponById } from '../weapons/catalog.js';
+import { upgradeCost, canBuy } from '../state/progress.js';
+import { WEAPONS, weaponById } from '../weapons/catalog.js';
+import { currentWeapon, nextWeapon, remainingToEvolve } from '../weapons/evolution.js';
 import { drawIcon } from './icons.js';
 import { weaponLevel, weaponMaxLevel, weaponTier } from '../weapons/looks.js';
 
@@ -28,10 +29,10 @@ function makeRow(name, iconKey, onClick) {
 }
 
 /**
- * Upgrade shop overlay: weapon unlocks (stars) on top, then upgrades grouped by weapon (gears).
- * Groups for weapons that are still locked stay hidden.
+ * Upgrade shop overlay: how far the next evolution is, then the current weapon's upgrades and the
+ * shared ones (gears). Other weapons' groups stay hidden.
  */
-export function createShop(root, { getProgress, onBuy, onUnlock, onClose }) {
+export function createShop(root, { getProgress, onBuy, onClose }) {
   const overlay = el('div', 'overlay');
   overlay.style.display = 'none';
   const panel = el('div', 'panel');
@@ -43,19 +44,8 @@ export function createShop(root, { getProgress, onBuy, onUnlock, onClose }) {
   const haveStars = el('span');
   sub.append('가진 톱니', drawIcon('gear', 18), haveGears, '  별', drawIcon('star', 18), haveStars);
 
+  const evolveLine = el('p', 'evolve-line');
   const list = el('div', 'shop-list');
-
-  // --- weapon unlocks
-  list.append(el('div', 'shop-group-title', '무기 해금'));
-  const unlockRows = {};
-  for (const id of LOCKABLE) {
-    const w = weaponById(id);
-    const r = makeRow(w.name, 'star', () => onUnlock(id));
-    r.lv.textContent = `${WEAPONS.indexOf(w) + 1}번 키`;
-    r.priceText.textContent = String(w.starCost);
-    list.append(r.row);
-    unlockRows[id] = r;
-  }
 
   // --- upgrades, one group per weapon, then the shared ones
   const groups = {};
@@ -85,7 +75,7 @@ export function createShop(root, { getProgress, onBuy, onUnlock, onClose }) {
   hint.style.marginTop = '8px';
   foot.append(close, hint);
 
-  panel.append(h, sub, list, foot);
+  panel.append(h, sub, evolveLine, list, foot);
   overlay.appendChild(panel);
   overlay.addEventListener('pointerdown', (e) => { if (e.target === overlay) onClose(); });
   root.appendChild(overlay);
@@ -95,16 +85,14 @@ export function createShop(root, { getProgress, onBuy, onUnlock, onClose }) {
     haveGears.textContent = Math.floor(p.gears).toLocaleString('ko-KR');
     haveStars.textContent = Math.floor(p.stars).toLocaleString('ko-KR');
 
-    for (const id of LOCKABLE) {
-      const r = unlockRows[id];
-      const done = isUnlocked(p, id);
-      r.price.style.visibility = done ? 'hidden' : '';
-      r.btn.textContent = done ? '해금됨' : '해금';
-      r.btn.disabled = done || !canUnlock(p, id);
-    }
+    const current = currentWeapon(p);
+    const next = nextWeapon(p);
+    evolveLine.textContent = next
+      ? `다음 진화: ${weaponById(next).name} (남은 강화 ${remainingToEvolve(p)})`
+      : `최종 무기: ${weaponById(current).name}`;
 
     for (const { group, weapon, badge } of Object.values(groups)) {
-      group.style.display = weapon && !isUnlocked(p, weapon) ? 'none' : '';
+      group.style.display = weapon && weapon !== current ? 'none' : '';
       if (badge) {
         const level = weaponLevel(p, weapon);
         badge.textContent = level >= weaponMaxLevel(weapon) ? `+${level} MAX` : `+${level}`;

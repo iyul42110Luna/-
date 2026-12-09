@@ -28,19 +28,22 @@ export function createHud(root) {
   right.append(zone.el, ratio.el);
   top.append(left, right);
 
-  // --- bottom: weapon slots 1-4, then the current weapon's name and the shop hint
+  // --- bottom: the evolution track (bomb -> laser -> cane -> ornament), then the weapon name and shop hint
   const bottom = document.createElement('div');
   bottom.className = 'hud-row hud-bottom';
   const slotsEl = document.createElement('div');
   slotsEl.className = 'chip slots';
   const slots = {};
   WEAPONS.forEach((w, i) => {
+    if (i > 0) {
+      const arrow = document.createElement('span');
+      arrow.className = 'evo-arrow';
+      arrow.textContent = '›';
+      slotsEl.appendChild(arrow);
+    }
     const s = document.createElement('div');
     s.className = 'slot';
-    const key = document.createElement('span');
-    key.className = 'key';
-    key.textContent = String(i + 1);
-    s.append(key, drawIcon(w.icon, 26));
+    s.append(drawIcon(w.icon, 26));
     slotsEl.appendChild(s);
     slots[w.id] = s;
   });
@@ -65,10 +68,9 @@ export function createHud(root) {
   return {
     el: hud,
     show(v) { hud.style.display = v ? '' : 'none'; },
-    update({ gears: g, stars: s, zoneName, ratio: r, weaponName: w, weaponId = 'bomb', unlocked = {} }) {
+    update({ gears: g, stars: s, zoneName, ratio: r, weaponName: w, weaponId = 'bomb' }) {
       const pct = Math.floor(r * 100);
-      const locks = WEAPONS.map((x) => (x.starCost === 0 || unlocked[x.id] ? 1 : 0)).join('');
-      const sig = `${g}|${s}|${zoneName}|${pct}|${w}|${weaponId}|${locks}`;
+      const sig = `${g}|${s}|${zoneName}|${pct}|${w}|${weaponId}`;
       if (sig === last) return;
       last = sig;
       gears.text.textContent = Math.floor(g).toLocaleString('ko-KR');
@@ -76,10 +78,12 @@ export function createHud(root) {
       zone.text.textContent = zoneName;
       ratio.text.textContent = `${pct}%`;
       weaponName.textContent = w;
-      for (const x of WEAPONS) {
-        slots[x.id].classList.toggle('active', x.id === weaponId);
-        slots[x.id].classList.toggle('locked', !(x.starCost === 0 || unlocked[x.id]));
-      }
+      const at = WEAPONS.findIndex((x) => x.id === weaponId);
+      WEAPONS.forEach((x, i) => {
+        slots[x.id].classList.toggle('done', i < at);
+        slots[x.id].classList.toggle('active', i === at);
+        slots[x.id].classList.toggle('locked', i > at);
+      });
     },
     toast(text, ms = 2600) {
       toastEl.textContent = text;

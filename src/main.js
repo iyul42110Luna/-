@@ -2,7 +2,8 @@ import './ui/ui.css';
 import { UPGRADES } from './config.js';
 import { createGame } from './game.js';
 import { loadProgress, saveProgress, hasSave, clearSave } from './state/save.js';
-import { buyUpgrade, createInitialProgress, unlockWeapon } from './state/progress.js';
+import { buyUpgrade, createInitialProgress } from './state/progress.js';
+import { evolveIfReady, evolveToast } from './weapons/evolution.js';
 import { zoneRatio } from './world/zoneState.js';
 import { nextMode } from './systems/modes.js';
 import { attachCombat } from './systems/combat.js';
@@ -47,22 +48,17 @@ const shop = createShop(ui, {
   getProgress: () => game.progress,
   onBuy: (id) => {
     const before = game.progress;
-    const next = buyUpgrade(before, id);
-    if (next === before) return;
-    for (const up of tierUps(before, next)) hud.toast(tierToast(up), 3000);
+    const bought = buyUpgrade(before, id);
+    if (bought === before) return;
+    for (const up of tierUps(before, bought)) hud.toast(tierToast(up), 3000);
+    // maxing every upgrade of the current weapon evolves it into the next one
+    const { progress: next, evolved } = evolveIfReady(bought);
+    if (evolved) hud.toast(evolveToast(evolved), 4000);
     game.setProgress(next);
     game.onProgress(next, 'buy');
     shop.render();
   },
-  onUnlock: (id) => {
-    const next = unlockWeapon(game.progress, id);
-    if (next === game.progress) return;
-    game.setProgress(next);
-    game.onProgress(next, 'buy');
-    shop.render();
-    const w = weaponById(id);
-    hud.toast(`${w.name} 해금! ${w.key.slice(-1)}번 키로 바꿔요.`);
-  },
+
   onClose: () => dispatch('toggleShop'),
 });
 const screens = createScreens(ui, {
@@ -125,7 +121,6 @@ game.hooks.push((dt) => {
     ratio: zoneRatio(game.state, currentZone.index),
     weaponName: weaponById(game.weaponId).name,
     weaponId: game.weaponId,
-    unlocked: game.progress.unlocked,
   });
 });
 
@@ -154,7 +149,7 @@ if (params.has('ending')) {
   game.fastForward(1.5);
   game.burstMachine('core', { reward: false });
 }
-// ?unlockall unlocks weapons 2-4, ?weapon=<id> selects one (headless screenshots)
+// ?unlockall jumps to the final evolution, ?weapon=<id> uses an earlier one (headless screenshots)
 if (params.has('unlockall')) game.setProgress({ ...game.progress, unlocked: { laser: true, cane: true, ornament: true } });
 // ?maxed: every upgrade at max level (dev-only, for checking enhanced weapon looks)
 if (params.has('maxed')) {

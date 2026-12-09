@@ -19,7 +19,10 @@
 .chip.slots { gap: 6px; padding: 4px 6px; }
 .slot { display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 4px; border-radius: 7px; border: 2px solid transparent; }
 .slot.active { background: rgba(255, 213, 79, 0.18); border-color: #ffd54f; }
-.slot.locked { opacity: 0.35; }
+.slot.locked { opacity: 0.35; filter: grayscale(1); }
+.slot.done { opacity: 0.55; }
+.evo-arrow { color: #ffd54f; font-weight: 900; font-size: 18px; text-shadow: 0 2px 0 #1f2a33; }
+.evolve-line { margin: -6px 0 12px; padding: 8px 12px; border-radius: 9px; background: #3a2f12; border: 2px solid #ffb300; color: #ffe082; font-weight: 800; font-size: 14px; }
 .chip .key {
   display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 5px;
   background: #ffd54f; color: #1f2a33; text-shadow: none; font-size: 14px;

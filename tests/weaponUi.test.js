@@ -26,55 +26,49 @@ const shown = (el) => {
   return true;
 };
 
-describe('shop: weapon unlocks', () => {
-  test('lists unlocks with star prices and disables them when short', () => {
-    shopWith({ ...createInitialProgress(), stars: 6 });
-    const laser = row('빨간 코 레이저');
-    const cane = row('지팡이 사탕 부메랑');
-    expect(laser.querySelector('.price').textContent).toBe('5');
-    expect(laser.querySelector('button').textContent).toBe('해금');
-    expect(laser.querySelector('button').disabled).toBe(false);
-    expect(cane.querySelector('.price').textContent).toBe('10');
-    expect(cane.querySelector('button').disabled).toBe(true);
+describe('shop: one evolving weapon', () => {
+  test('no unlock section any more', () => {
+    shopWith({ ...createInitialProgress(), stars: 99 });
+    expect(document.body.textContent).not.toContain('무기 해금');
+    expect([...document.querySelectorAll('button')].some((b) => b.textContent === '해금')).toBe(false);
   });
 
-  test('clicking unlock calls onUnlock with the weapon id', () => {
-    const { handlers } = shopWith({ ...createInitialProgress(), stars: 6 });
-    row('빨간 코 레이저').querySelector('button').click();
-    expect(handlers.onUnlock).toHaveBeenCalledWith('laser');
-  });
-
-  test('an unlocked weapon shows as done', () => {
-    const base = createInitialProgress();
-    shopWith({ ...base, unlocked: { ...base.unlocked, laser: true } });
-    const btn = row('빨간 코 레이저').querySelector('button');
-    expect(btn.textContent).toBe('해금됨');
-    expect(btn.disabled).toBe(true);
-  });
-
-  test('upgrade groups for locked weapons are hidden until unlocked', () => {
+  test('only the current weapon\'s upgrades (plus shared ones) are shown', () => {
     const base = createInitialProgress();
     const { setProgress } = shopWith(base);
-    expect(shown(row('레이저 연사'))).toBe(false);
     expect(shown(row('선물 폭탄 연사'))).toBe(true);
+    expect(shown(row('레이저 연사'))).toBe(false);
     expect(shown(row('루돌프 이동 속도'))).toBe(true);
     setProgress({ ...base, unlocked: { ...base.unlocked, laser: true } });
+    expect(shown(row('선물 폭탄 연사'))).toBe(false); // evolved away
     expect(shown(row('레이저 연사'))).toBe(true);
     expect(shown(row('부메랑 연사'))).toBe(false);
   });
+
+  test('tells how far the next evolution is', () => {
+    const base = createInitialProgress();
+    const { setProgress } = shopWith(base);
+    const line = () => document.querySelector('.evolve-line').textContent;
+    expect(line()).toBe('다음 진화: 빨간 코 레이저 (남은 강화 12)');
+    setProgress({ ...base, upgrades: { ...base.upgrades, bombRange: 5, bombRate: 2 } });
+    expect(line()).toBe('다음 진화: 빨간 코 레이저 (남은 강화 5)');
+    setProgress({ ...base, unlocked: { laser: true, cane: true, ornament: true } });
+    expect(line()).toBe('최종 무기: 장식볼 수류탄');
+  });
 });
 
-describe('hud: weapon slots', () => {
-  test('marks the active and locked weapon slots', () => {
+describe('hud: evolution track', () => {
+  test('marks weapons passed, the current one, and those still ahead', () => {
     document.body.innerHTML = '<div id="ui"></div>';
     const hud = createHud(document.getElementById('ui'));
     hud.update({
-      gears: 0, stars: 0, zoneName: '포장 라인', ratio: 0, weaponName: '빨간 코 레이저',
-      weaponId: 'laser', unlocked: { laser: true, cane: false, ornament: false },
+      gears: 0, stars: 0, zoneName: '포장 라인', ratio: 0, weaponName: '지팡이 사탕 부메랑', weaponId: 'cane',
     });
     const slots = [...document.querySelectorAll('.slot')];
-    expect(slots.map((s) => s.querySelector('.key').textContent)).toEqual(['1', '2', '3', '4']);
-    expect(slots.map((s) => s.classList.contains('active'))).toEqual([false, true, false, false]);
-    expect(slots.map((s) => s.classList.contains('locked'))).toEqual([false, false, true, true]);
+    expect(slots).toHaveLength(4);
+    expect(document.querySelectorAll('.slot .key')).toHaveLength(0); // no number keys
+    expect(slots.map((s) => s.classList.contains('done'))).toEqual([true, true, false, false]);
+    expect(slots.map((s) => s.classList.contains('active'))).toEqual([false, false, true, false]);
+    expect(slots.map((s) => s.classList.contains('locked'))).toEqual([false, false, false, true]);
   });
 });
