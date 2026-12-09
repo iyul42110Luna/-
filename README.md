@@ -24,6 +24,7 @@ npm install
 npm run dev     # 개발 서버
 npm test        # 게임 규칙 자동 테스트
 npm run build   # dist/index.html 한 파일로 빌드
+npm run build:release   # 광장 업로드용: release/index.html (개발용 주소 옵션 제거)
 ```
 
 개발용 주소 옵션: `?play`(타이틀 건너뛰기), `?autoplay`(자동 발사), `?ending`(엔딩 바로 보기),

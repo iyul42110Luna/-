@@ -234,37 +234,42 @@ game.start();
 enter('title');
 
 // ---- dev-only URL flags (used for headless screenshots) ----
-// ?play skips the title, ?autoplay fires at the nearest machine, ?ending jumps to the ending,
-// ?sim=<seconds> fast-forwards the simulation, ?shop opens the shop, ?zone=N starts with N zones open.
-if (params.has('play') || params.has('autoplay') || params.has('ending') || params.has('zone')) {
-  dispatch('start');
-  dispatch('introDone');
-  screens.hideAll();
-  if (params.has('zone')) game.reset(Number(params.get('zone')) || 1);
-}
-game.autoplay = params.has('autoplay');
-if (params.has('ending')) {
-  // follow the real path: wreck machines until the core cover opens, then hit the core
-  for (const [id, m] of game.state.machines) {
-    if (game.state.coreOpen) break;
-    if (!m.def.isCore) game.burstMachine(id, { reward: false });
+// The academy-board build (`npm run build:release`) drops all of these, so students can't jump to the
+// ending or freeze the tab with ?sim=1e9. ?fps, ?lowspec and ?guide stay: they are harmless.
+const DEV_FLAGS = import.meta.env.MODE !== 'release';
+if (DEV_FLAGS) {
+  // ?play skips the title, ?autoplay fires at the nearest machine, ?ending jumps to the ending,
+  // ?sim=<seconds> fast-forwards the simulation, ?shop opens the shop, ?zone=N starts with N zones open.
+  if (params.has('play') || params.has('autoplay') || params.has('ending') || params.has('zone')) {
+    dispatch('start');
+    dispatch('introDone');
+    screens.hideAll();
+    if (params.has('zone')) game.reset(Number(params.get('zone')) || 1);
   }
-  game.fastForward(1.5);
-  game.burstMachine('core', { reward: false });
+  game.autoplay = params.has('autoplay');
+  if (params.has('ending')) {
+    // follow the real path: wreck machines until the core cover opens, then hit the core
+    for (const [id, m] of game.state.machines) {
+      if (game.state.coreOpen) break;
+      if (!m.def.isCore) game.burstMachine(id, { reward: false });
+    }
+    game.fastForward(1.5);
+    game.burstMachine('core', { reward: false });
+  }
+  // ?unlockall jumps to the final evolution, ?weapon=<id> uses an earlier one (headless screenshots)
+  if (params.has('unlockall')) game.setProgress({ ...game.progress, unlocked: { laser: true, cane: true, ornament: true } });
+  // ?maxed: every upgrade at max level (dev-only, for checking enhanced weapon looks)
+  if (params.has('maxed')) {
+    const upgrades = Object.fromEntries(Object.entries(UPGRADES).map(([id, d]) => [id, d.maxLevel]));
+    game.setProgress({ ...game.progress, upgrades });
+  }
+  if (params.has('weapon')) game.selectWeapon(params.get('weapon'));
+  if (params.has('sim')) game.fastForward(Number(params.get('sim')) || 0);
+  if (params.has('shop')) dispatch('toggleShop');
+  // ?clickevolve presses the shop's evolve button (checks the real evolve wiring headlessly)
+  if (params.has('clickevolve')) document.querySelector('.evolve-line button')?.click();
+  if (params.has('pause')) dispatch('pause');
 }
-// ?unlockall jumps to the final evolution, ?weapon=<id> uses an earlier one (headless screenshots)
-if (params.has('unlockall')) game.setProgress({ ...game.progress, unlocked: { laser: true, cane: true, ornament: true } });
-// ?maxed: every upgrade at max level (dev-only, for checking enhanced weapon looks)
-if (params.has('maxed')) {
-  const upgrades = Object.fromEntries(Object.entries(UPGRADES).map(([id, d]) => [id, d.maxLevel]));
-  game.setProgress({ ...game.progress, upgrades });
-}
-if (params.has('weapon')) game.selectWeapon(params.get('weapon'));
-if (params.has('sim')) game.fastForward(Number(params.get('sim')) || 0);
-if (params.has('shop')) dispatch('toggleShop');
-// ?clickevolve presses the shop's evolve button (checks the real evolve wiring headlessly)
-if (params.has('clickevolve')) document.querySelector('.evolve-line button')?.click();
-if (params.has('pause')) dispatch('pause');
 
 // ?fps shows a frame counter (for checking smoothness on a real laptop)
 if (params.has('fps')) {
@@ -282,11 +287,13 @@ if (params.has('fps')) {
   requestAnimationFrame(tick);
 }
 
-// ?bench measures simulation cost per step right after 10 machines burst at once
-if (params.has('bench')) {
-  let n = 0;
-  for (const [id, m] of game.state.machines) if (!m.def.isCore && n++ < 10) game.burstMachine(id, { reward: false });
-  const t0 = performance.now();
-  game.fastForward(2);
-  document.body.dataset.bench = `${((performance.now() - t0) / 120).toFixed(3)}ms/step debris=${game.debris.items.length}`;
+if (DEV_FLAGS) {
+  // ?bench measures simulation cost per step right after 10 machines burst at once
+  if (params.has('bench')) {
+    let n = 0;
+    for (const [id, m] of game.state.machines) if (!m.def.isCore && n++ < 10) game.burstMachine(id, { reward: false });
+    const t0 = performance.now();
+    game.fastForward(2);
+    document.body.dataset.bench = `${((performance.now() - t0) / 120).toFixed(3)}ms/step debris=${game.debris.items.length}`;
+  }
 }
