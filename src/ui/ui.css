@@ -133,6 +133,6 @@
   display: flex; align-items: center; gap: 10px;
   padding: 10px 20px; border-radius: 12px; background: #2e7d32; border: 3px solid #ffd54f;
   box-shadow: 0 5px 0 #1f2a33; font-weight: 900; font-size: 20px; color: #fff; white-space: nowrap;
-  opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none;
+  opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none; z-index: 20;
 }
 .ach-popup.show { opacity: 1; transform: translateX(-50%) scale(1); }

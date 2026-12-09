@@ -2,11 +2,11 @@ import './ui/ui.css';
 import { UPGRADES } from './config.js';
 import { createGame } from './game.js';
 import { loadProgress, saveProgress, hasSave, clearSave } from './state/save.js';
-import { buyUpgrade, createInitialProgress, addReward } from './state/progress.js';
+import { buyUpgrade, createInitialProgress } from './state/progress.js';
 import { loadSettings, saveSettings, qualityFor, shouldAutoLowSpec } from './state/settings.js';
 import { createPerfWatch } from './systems/perfWatch.js';
 import { createGuide } from './systems/guide.js';
-import { loadAchievements, saveAchievements, createTracker } from './systems/achievements.js';
+import { attachAchievements } from './systems/achievementWiring.js';
 import { createAlarm } from './render/alarm.js';
 import { createPauseMenu } from './ui/pauseMenu.js';
 import { createGuideBubble } from './ui/guideBubble.js';
@@ -32,12 +32,15 @@ warmIcons();
 /** @type {import('./systems/modes.js').Mode} */
 let mode = 'title';
 let lastSave = 0;
+/** @type {ReturnType<typeof attachAchievements> | null} set once the game exists */
+let achievements = null;
 let cutscene = null;
 
 function persist(progress, force = false) {
   const now = performance.now();
   if (force || now - lastSave > 10000) {
     saveProgress(progress);
+    achievements?.save(); // keeps the cross-run total for "백 대 파괴" even between unlocks
     lastSave = now;
   }
 }
@@ -47,7 +50,7 @@ const game = createGame({
   progress: loadProgress(),
   onProgress: (p, reason) => persist(p, reason !== 'reward'),
   onModeEvent: (e) => {
-    if (e === 'coreDestroyed' && mode === 'playing') grant(tracker.onCore());
+    if (e === 'coreDestroyed' && mode === 'playing') achievements.onCore();
     dispatch(e);
   },
 });
@@ -66,24 +69,13 @@ function applySettings() {
 applySettings();
 const perf = createPerfWatch();
 
-// ---- achievements ----
-const tracker = createTracker(loadAchievements());
+// ---- achievements (rewards refresh an open shop so its prices/buttons stay current) ----
 const popup = createAchievementPopup(ui);
-function grant(unlocks) {
-  if (!unlocks.length) return;
-  for (const u of unlocks) {
-    game.setProgress(addReward(game.progress, { gears: u.gears, stars: 0 }));
-    popup.show(u);
-  }
-  saveAchievements(tracker.state);
-  game.onProgress(game.progress, 'achievement');
-}
-// count only what the player wrecks in play (not the ending's off-screen wreckage)
-game.onBurst = () => { if (mode === 'playing') grant(tracker.onBurst()); };
-game.onShot = (shot) => { if (mode === 'playing') grant(tracker.onShot(shot)); };
-game.onGate = (i) => {
-  if (mode === 'playing') grant(tracker.onGate({ zone: i, time: game.time, unlocked: game.state.unlocked }));
-};
+achievements = attachAchievements(game, {
+  popup,
+  getMode: () => mode,
+  onGranted: () => { if (mode === 'shop') shop.render(); },
+});
 
 // ---- first-run guide ----
 const guide = createGuide(settings.guideDone && !params.has('guide'));
@@ -116,7 +108,7 @@ const shop = createShop(ui, {
 });
 const pauseMenu = createPauseMenu(ui, {
   getSettings: () => settings,
-  getAchievements: () => tracker.state,
+  getAchievements: () => achievements.state,
   onResume: () => dispatch('resume'),
   onToggleShake() {
     settings.shake = !settings.shake;
@@ -141,13 +133,13 @@ const screens = createScreens(ui, {
     clearSave();
     game.setProgress(createInitialProgress());
     game.reset(1);
-    tracker.startNewGame(game.time);
+    achievements.newGame(game.time);
     dispatch('start');
   },
   onContinue() {
     game.setProgress(loadProgress());
     game.reset(game.progress.zoneReached);
-    tracker.continueGame();
+    achievements.continueGame();
     dispatch('start');
     dispatch('introDone');
   },
@@ -198,8 +190,6 @@ game.onGate = (i) => {
   hud.toast('스테이지 클리어! 별 +1 · 상점에서 무기를 진화할 수 있어요', 4000);
   if (mode === 'playing') dispatch('toggleShop');
 };
-
-let lastWeapon = game.weaponId;
 game.hooks.push((dt) => {
   if (game.input.takePressed('Escape')) dispatch('pause');
   if (game.input.takePressed('KeyE')) dispatch('toggleShop');
@@ -215,10 +205,7 @@ game.hooks.push((dt) => {
   });
   alarm.update(dt, currentZone.index, zoneRatio(game.state, currentZone.index));
 
-  if (game.weaponId !== lastWeapon) {
-    lastWeapon = game.weaponId;
-    if (mode === 'playing' || mode === 'shop') grant(tracker.onWeapon(game.weaponId));
-  }
+  achievements.checkWeapon();
 
   if (mode === 'playing') {
     if (perf.sample(dt) === 'low' && shouldAutoLowSpec(settings)) {
