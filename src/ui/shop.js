@@ -2,6 +2,7 @@ import { UPGRADES } from '../config.js';
 import { upgradeCost, canBuy, isUnlocked, canUnlock } from '../state/progress.js';
 import { WEAPONS, LOCKABLE, weaponById } from '../weapons/catalog.js';
 import { drawIcon } from './icons.js';
+import { weaponLevel, weaponMaxLevel, weaponTier } from '../weapons/looks.js';
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -62,7 +63,11 @@ export function createShop(root, { getProgress, onBuy, onUnlock, onClose }) {
   const groupKeys = [...WEAPONS.map((w) => w.id), null];
   for (const key of groupKeys) {
     const group = el('div', 'shop-group');
-    group.append(el('div', 'shop-group-title', key ? weaponById(key).name : '공통'));
+    const title = el('div', 'shop-group-title');
+    title.append(el('span', null, key ? weaponById(key).name : '공통'));
+    const badge = key ? el('span', 'tier-badge') : null;
+    if (badge) title.append(badge);
+    group.append(title);
     for (const [id, def] of Object.entries(UPGRADES)) {
       if (def.weapon !== key) continue;
       const r = makeRow(def.label, 'gear', () => onBuy(id));
@@ -70,7 +75,7 @@ export function createShop(root, { getProgress, onBuy, onUnlock, onClose }) {
       rows[id] = r;
     }
     list.append(group);
-    groups[key ?? 'shared'] = { group, weapon: key };
+    groups[key ?? 'shared'] = { group, weapon: key, badge };
   }
 
   const foot = el('div', 'foot');
@@ -98,8 +103,13 @@ export function createShop(root, { getProgress, onBuy, onUnlock, onClose }) {
       r.btn.disabled = done || !canUnlock(p, id);
     }
 
-    for (const { group, weapon } of Object.values(groups)) {
+    for (const { group, weapon, badge } of Object.values(groups)) {
       group.style.display = weapon && !isUnlocked(p, weapon) ? 'none' : '';
+      if (badge) {
+        const level = weaponLevel(p, weapon);
+        badge.textContent = level >= weaponMaxLevel(weapon) ? `+${level} MAX` : `+${level}`;
+        badge.dataset.tier = String(weaponTier(p, weapon));
+      }
     }
 
     for (const [id, def] of Object.entries(UPGRADES)) {

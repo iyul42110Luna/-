@@ -1,4 +1,5 @@
 import './ui/ui.css';
+import { UPGRADES } from './config.js';
 import { createGame } from './game.js';
 import { loadProgress, saveProgress, hasSave, clearSave } from './state/save.js';
 import { buyUpgrade, createInitialProgress, unlockWeapon } from './state/progress.js';
@@ -13,6 +14,7 @@ import { warmIcons } from './ui/icons.js';
 import { createHud } from './ui/hud.js';
 import { createShop } from './ui/shop.js';
 import { createScreens } from './ui/screens.js';
+import { tierUps, tierToast } from './weapons/looks.js';
 
 const params = new URLSearchParams(location.search);
 const ui = document.getElementById('ui');
@@ -44,8 +46,10 @@ attachArsenal(game, effects, hud);
 const shop = createShop(ui, {
   getProgress: () => game.progress,
   onBuy: (id) => {
-    const next = buyUpgrade(game.progress, id);
-    if (next === game.progress) return;
+    const before = game.progress;
+    const next = buyUpgrade(before, id);
+    if (next === before) return;
+    for (const up of tierUps(before, next)) hud.toast(tierToast(up), 3000);
     game.setProgress(next);
     game.onProgress(next, 'buy');
     shop.render();
@@ -152,6 +156,11 @@ if (params.has('ending')) {
 }
 // ?unlockall unlocks weapons 2-4, ?weapon=<id> selects one (headless screenshots)
 if (params.has('unlockall')) game.setProgress({ ...game.progress, unlocked: { laser: true, cane: true, ornament: true } });
+// ?maxed: every upgrade at max level (dev-only, for checking enhanced weapon looks)
+if (params.has('maxed')) {
+  const upgrades = Object.fromEntries(Object.entries(UPGRADES).map(([id, d]) => [id, d.maxLevel]));
+  game.setProgress({ ...game.progress, upgrades });
+}
 if (params.has('weapon')) game.selectWeapon(params.get('weapon'));
 if (params.has('sim')) game.fastForward(Number(params.get('sim')) || 0);
 if (params.has('shop')) dispatch('toggleShop');

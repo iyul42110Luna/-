@@ -47,7 +47,11 @@
 .panel .sub { margin: 0 0 14px; color: #c5cfdb; font-size: 14px; display: flex; align-items: center; gap: 6px; }
 .shop-list { display: grid; gap: 8px; }
 .shop-group { display: grid; gap: 8px; }
-.shop-group-title { margin-top: 6px; font-size: 13px; font-weight: 800; color: #ffd54f; letter-spacing: 0.04em; }
+.shop-group-title { margin-top: 6px; font-size: 13px; font-weight: 800; color: #ffd54f; letter-spacing: 0.04em; display: flex; align-items: center; gap: 8px; }
+.tier-badge { padding: 1px 7px; border-radius: 6px; border: 2px solid #1f2a33; background: #3a4a70; color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }
+.tier-badge[data-tier="1"] { background: #2e7d32; }
+.tier-badge[data-tier="2"] { background: #c62828; }
+.tier-badge[data-tier="3"] { background: #ffb300; color: #1f2a33; box-shadow: 0 0 10px rgba(255, 179, 0, 0.8); }
 .shop-item {
   display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px;
   padding: 10px 12px; border-radius: 10px; background: #2f3d60;
