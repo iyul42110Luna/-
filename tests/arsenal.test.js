@@ -106,3 +106,44 @@ describe('arsenal: switching and the laser', () => {
     expect(game.weaponId).toBe('bomb');
   });
 });
+
+describe('arsenal: cane and ornament', () => {
+  test('cane flies out and back, bursting machines it passes', () => {
+    const { game } = armed({ unlockAll: true });
+    expect(game.selectWeapon('cane')).toBe(true);
+    game.rudolph.group.position.set(-20, 0, -6);
+    game.fireWeapon({ x: 0, z: -6 });
+    step(game, 1.5);
+    expect(alive(game, 'packing-1')).toBe(false); // on the outbound path
+    expect(alive(game, 'packing-24')).toBe(true); // far corner (12, 9)
+  });
+
+  test('ornament bursts its target, then shards burst neighbours', () => {
+    const { game } = armed({ unlockAll: true });
+    game.selectWeapon('ornament');
+    game.fireWeapon({ x: -8, z: -1 }); // packing-8
+    step(game, 0.85);
+    expect(alive(game, 'packing-8')).toBe(false);
+    expect(alive(game, 'packing-12')).toBe(true); // shard not landed yet
+    step(game, 0.6);
+    expect(alive(game, 'packing-12')).toBe(false); // shard at angle 0 lands at (-4.5, -1)
+  });
+
+  test('closed core survives a cane pass', () => {
+    const { game } = armed({ unlockAll: true, zones: 4 });
+    game.selectWeapon('cane');
+    game.rudolph.group.position.set(112, 0, 1); // core at (120, 1)
+    game.fireWeapon({ x: 130, z: 1 });
+    step(game, 1.5);
+    expect(alive(game, 'core')).toBe(true);
+  });
+
+  test('reset removes canes, ornaments and shards in flight', () => {
+    const { game, scene } = armed({ unlockAll: true });
+    const before = scene.children.length;
+    for (const w of ['cane', 'ornament']) { game.selectWeapon(w); game.fireWeapon({ x: -8, z: -1 }); }
+    step(game, 0.85); // ornament landed -> shards flying
+    game.resetCombat();
+    expect(scene.children.length).toBe(before);
+  });
+});

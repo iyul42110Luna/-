@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { createWeaponState, tryFire, bombTargets, bombArc, BOMB_FLIGHT_TIME } from '../weapons/giftBomb.js';
 import { beamEnds } from '../weapons/laser.js';
+import { caneSides, canePath } from '../weapons/cane.js';
+import { shardTargets } from '../weapons/ornament.js';
 import { WEAPONS, weaponById } from '../weapons/catalog.js';
 import { isUnlocked } from '../state/progress.js';
 import { BASE } from '../config.js';
-import { isHittable, machinesOnSegment } from '../world/zoneState.js';
+import { isHittable, machinesInRadius, machinesOnSegment } from '../world/zoneState.js';
 import { makeGift } from '../render/factoryScene.js';
 
 const lockedToast = (w) => `${w.name}: 상점에서 별 ${w.starCost}개로 해금할 수 있어요.`;
@@ -84,13 +86,152 @@ function laserRuntime(game) {
   };
 }
 
+const CANE_HEIGHT = 1.0;
+
+/** A blocky J-shaped candy cane, red and white stripes. */
+function makeCane(scene) {
+  const g = new THREE.Group();
+  const geo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+  const mats = [new THREE.MeshStandardMaterial({ color: 0xd32f2f }), new THREE.MeshStandardMaterial({ color: 0xf5f5f5 })];
+  const cells = [];
+  for (let j = 0; j < 6; j++) cells.push([0, j]); // shaft
+  cells.push([-1, 6], [-2, 6], [-3, 5], [-3, 4]); // hook
+  cells.forEach(([i, j], n) => {
+    const m = new THREE.Mesh(geo, mats[n % 2]);
+    m.position.set(i * 0.16 + 0.24, j * 0.16 - 0.48, 0);
+    g.add(m);
+  });
+  g.rotation.x = Math.PI / 2; // lie flat, then spin around y via the parent
+  const holder = new THREE.Group();
+  holder.add(g);
+  scene.add(holder);
+  return holder;
+}
+
+/** Candy-cane boomerang: loops out and back, bursting whatever it touches on the way. */
+function caneRuntime(game) {
+  const flights = [];
+  return {
+    cooldown: (s) => s.caneCooldown,
+    fire(origin, aim) {
+      const s = game.stats;
+      let dx = aim.x - origin.x;
+      let dz = aim.z - origin.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 1e-9) { dx = 1; dz = 0; } else { dx /= len; dz /= len; }
+      for (const side of caneSides(s.caneCount)) {
+        const mesh = makeCane(game.scene);
+        mesh.position.set(origin.x, CANE_HEIGHT, origin.z);
+        flights.push({ mesh, origin: { ...origin }, dir: { x: dx, z: dz }, dist: s.caneDist, side, u: 0 });
+      }
+    },
+    update(dt) {
+      for (let i = flights.length - 1; i >= 0; i--) {
+        const f = flights[i];
+        f.u = Math.min(f.u + dt / BASE.caneFlightTime, 1);
+        const p = canePath(f.origin, f.dir, f.dist, f.side, f.u);
+        f.mesh.position.set(p.x, CANE_HEIGHT, p.z);
+        f.mesh.rotation.y += dt * 12;
+        for (const id of machinesInRadius(game.state, p.x, p.z, game.stats.caneHitRadius)) game.burstMachine(id);
+        if (f.u >= 1) {
+          flights.splice(i, 1);
+          game.scene.remove(f.mesh);
+        }
+      }
+    },
+    reset() {
+      for (const f of flights) game.scene.remove(f.mesh);
+      flights.length = 0;
+    },
+  };
+}
+
+const SHARD_COLORS = [0xc62828, 0x2e7d32, 0xffd54f];
+
+function makeOrnament(scene) {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.3 })));
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.1, 0.62), new THREE.MeshStandardMaterial({ color: 0xffd54f }));
+  g.add(band);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.16), new THREE.MeshStandardMaterial({ color: 0xb0bec5 }));
+  cap.position.y = 0.32;
+  g.add(cap);
+  scene.add(g);
+  return g;
+}
+
+function makeShard(scene, n) {
+  const c = SHARD_COLORS[n % SHARD_COLORS.length];
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 8, 6),
+    new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6 }),
+  );
+  scene.add(m);
+  return m;
+}
+
+/** Ornament grenade: arcs like a bomb, bursts, then throws shards that burst again where they land. */
+function ornamentRuntime(game) {
+  const balls = [];
+  const shards = [];
+  const drop = (m) => { game.scene.remove(m); m.geometry?.dispose(); };
+  return {
+    cooldown: (s) => s.ornCooldown,
+    fire(origin, aim, start) {
+      const mesh = makeOrnament(game.scene);
+      mesh.position.set(start.x, start.y, start.z);
+      balls.push({ mesh, start, end: { x: aim.x, y: 0.3, z: aim.z }, t: 0 });
+    },
+    update(dt) {
+      for (let i = balls.length - 1; i >= 0; i--) {
+        const b = balls[i];
+        b.t += dt / BASE.ornFlightTime;
+        const p = bombArc(b.start, b.end, b.t);
+        b.mesh.position.set(p.x, p.y, p.z);
+        b.mesh.rotation.y += dt * 8;
+        if (b.t >= 1) {
+          balls.splice(i, 1);
+          game.scene.remove(b.mesh);
+          const { x, z } = b.end;
+          game.blastAt(x, z, game.stats.ornRadius);
+          shardTargets({ x, z }, game.stats.ornShards, BASE.ornShardDist).forEach((to, n) => {
+            const mesh = makeShard(game.scene, n);
+            mesh.position.set(x, 0.3, z);
+            shards.push({ mesh, from: { x, z }, to, k: 0 });
+          });
+        }
+      }
+      for (let i = shards.length - 1; i >= 0; i--) {
+        const s = shards[i];
+        s.k = Math.min(s.k + dt / BASE.ornShardTime, 1);
+        s.mesh.position.set(
+          s.from.x + (s.to.x - s.from.x) * s.k,
+          0.3 + 1.5 * 4 * s.k * (1 - s.k),
+          s.from.z + (s.to.z - s.from.z) * s.k,
+        );
+        if (s.k >= 1) {
+          shards.splice(i, 1);
+          drop(s.mesh);
+          game.blastAt(s.to.x, s.to.z, BASE.ornShardRadius);
+        }
+      }
+    },
+    reset() {
+      for (const b of balls) game.scene.remove(b.mesh);
+      for (const s of shards) drop(s.mesh);
+      balls.length = 0;
+      shards.length = 0;
+    },
+  };
+}
+
 /**
  * Weapon selection (number keys), firing with per-weapon cooldowns, and every projectile in flight.
  * Adds game.weaponId, game.selectWeapon(id) and game.fireWeapon(aim). Needs attachCombat first (game.blastAt).
  */
-export function attachArsenal(game, effects, hud, extraRuntimes = {}) {
+export function attachArsenal(game, effects, hud) {
   const { rudolph, input } = game;
-  const runtimes = { bomb: bombRuntime(game), laser: laserRuntime(game), ...extraRuntimes };
+  const runtimes = { bomb: bombRuntime(game), laser: laserRuntime(game), cane: caneRuntime(game), ornament: ornamentRuntime(game) };
   const cooldowns = Object.fromEntries(WEAPONS.map((w) => [w.id, createWeaponState()]));
   game.weaponId = 'bomb';
 
