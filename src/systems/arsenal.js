@@ -7,9 +7,23 @@ import { WEAPONS, weaponById } from '../weapons/catalog.js';
 import { isUnlocked } from '../state/progress.js';
 import { BASE } from '../config.js';
 import { isHittable, machinesInRadius, machinesOnSegment } from '../world/zoneState.js';
-import { makeGift } from '../render/factoryScene.js';
+import { box, mat } from '../render/factoryScene.js';
+import { lookFor } from '../weapons/looks.js';
 
 const lockedToast = (w) => `${w.name}: 상점에서 별 ${w.starCost}개로 해금할 수 있어요.`;
+
+const GIFT = 0.55;
+
+/** A gift bomb dressed for its enhancement tier; geometry and materials come from the shared caches. */
+function makeTierGift(scene, look) {
+  const g = new THREE.Group();
+  box(g, GIFT, GIFT, GIFT, look.box, 0, 0, 0, look.boxGlow);
+  box(g, GIFT * 1.02, GIFT * 1.02, GIFT * 0.18, look.ribbon, 0, 0, 0, look.ribbonGlow);
+  box(g, GIFT * 0.18, GIFT * 1.02, GIFT * 1.02, look.ribbon, 0, 0, 0, look.ribbonGlow);
+  g.scale.setScalar(look.scale);
+  scene.add(g);
+  return g;
+}
 
 /** Gift bomb: arcs to the aim point and blasts an area. */
 function bombRuntime(game) {
@@ -18,7 +32,7 @@ function bombRuntime(game) {
     cooldown: (s) => s.bombCooldown,
     fire(origin, aim, start) {
       for (const t of bombTargets(origin, aim, game.stats.bombCount)) {
-        const mesh = makeGift(game.scene, 0.55, 0xd32f2f);
+        const mesh = makeTierGift(game.scene, lookFor(game.progress, 'bomb'));
         mesh.position.set(start.x, start.y, start.z);
         flights.push({ mesh, start, end: { x: t.x, y: 0.3, z: t.z }, t: 0 });
       }
@@ -63,6 +77,10 @@ function assets() {
     capMat: std(0xb0bec5),
     shardGeo: new THREE.SphereGeometry(0.11, 8, 6),
     shardMats: [0xc62828, 0x2e7d32, 0xffd54f].map((c) => std(c, { emissive: c, emissiveIntensity: 0.6 })),
+    // enhancement-tier variants: a handful, made once
+    goldMat: std(0xffb300, { roughness: 0.35, metalness: 0.3 }),
+    caneGlowMats: [0xd32f2f, 0xf5f5f5].map((c) => std(c, { emissive: c, emissiveIntensity: 0.6 })),
+    tierMats: new Map(),
   };
   return shared;
 }
@@ -82,9 +100,11 @@ function laserRuntime(game) {
         for (const id of machinesOnSegment(game.state, a, b, s.laserHalfWidth)) game.burstMachine(id);
         const dx = b.x - a.x;
         const dz = b.z - a.z;
+        const look = lookFor(game.progress, 'laser');
+        beamMat.color.setHex(look.color); // the one shared beam material, recoloured per shot
         const mesh = new THREE.Mesh(assets().beamGeo, beamMat);
         mesh.position.set((a.x + b.x) / 2, start.y, (a.z + b.z) / 2);
-        mesh.scale.set(Math.hypot(dx, dz), 0.18, s.laserHalfWidth * 2);
+        mesh.scale.set(Math.hypot(dx, dz), 0.18 * look.scale, s.laserHalfWidth * 2 * Math.sqrt(look.scale));
         mesh.rotation.y = -Math.atan2(dz, dx);
         game.scene.add(mesh);
         beams.push({ mesh, life: BEAM_LIFE });
@@ -111,21 +131,35 @@ function laserRuntime(game) {
 
 const CANE_HEIGHT = 1.0;
 
-/** A blocky J-shaped candy cane, red and white stripes. */
-function makeCane(scene) {
+/** Cached material for a tier colour (bounded: one per colour/glow pair in LOOKS). */
+function tierMat(color, glow = 0) {
+  const a = assets();
+  const key = `${color}:${glow}`;
+  if (!a.tierMats.has(key)) {
+    a.tierMats.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.3, emissive: glow ? color : 0x000000, emissiveIntensity: glow }));
+  }
+  return a.tierMats.get(key);
+}
+
+/** A blocky J-shaped candy cane, red and white stripes; bigger, gold-tipped and glowing when enhanced. */
+function makeCane(scene, look = { scale: 1, goldTip: false, glow: 0 }) {
   const g = new THREE.Group();
-  const { caneGeo: geo, caneMats: mats } = assets();
+  const a = assets();
+  const geo = a.caneGeo;
+  const mats = look.glow ? a.caneGlowMats : a.caneMats;
   const cells = [];
   for (let j = 0; j < 6; j++) cells.push([0, j]); // shaft
   cells.push([-1, 6], [-2, 6], [-3, 5], [-3, 4]); // hook
   cells.forEach(([i, j], n) => {
-    const m = new THREE.Mesh(geo, mats[n % 2]);
+    const tip = n >= 6 && look.goldTip;
+    const m = new THREE.Mesh(geo, tip ? a.goldMat : mats[n % 2]);
     m.position.set(i * 0.16 + 0.24, j * 0.16 - 0.48, 0);
     g.add(m);
   });
   g.rotation.x = Math.PI / 2; // lie flat, then spin around y via the parent
   const holder = new THREE.Group();
   holder.add(g);
+  holder.scale.setScalar(look.scale);
   scene.add(holder);
   return holder;
 }
@@ -142,7 +176,7 @@ function caneRuntime(game) {
       const len = Math.hypot(dx, dz);
       if (len < 1e-9) { dx = 1; dz = 0; } else { dx /= len; dz /= len; }
       for (const side of caneSides(s.caneCount)) {
-        const mesh = makeCane(game.scene);
+        const mesh = makeCane(game.scene, lookFor(game.progress, 'cane'));
         mesh.position.set(origin.x, CANE_HEIGHT, origin.z);
         flights.push({ mesh, origin: { ...origin }, dir: { x: dx, z: dz }, dist: s.caneDist, side, u: 0 });
       }
@@ -168,14 +202,17 @@ function caneRuntime(game) {
   };
 }
 
-function makeOrnament(scene) {
+function makeOrnament(scene, look = { scale: 1, ball: 0xc62828, band: 0xffd54f, bandGlow: 0 }) {
   const a = assets();
   const g = new THREE.Group();
-  g.add(new THREE.Mesh(a.ballGeo, a.ballMat));
-  g.add(new THREE.Mesh(a.bandGeo, a.bandMat));
+  const ballMat = look.ball === 0xc62828 ? a.ballMat : tierMat(look.ball);
+  const bandMat = look.band === 0xffd54f && !look.bandGlow ? a.bandMat : tierMat(look.band, look.bandGlow);
+  g.add(new THREE.Mesh(a.ballGeo, ballMat));
+  g.add(new THREE.Mesh(a.bandGeo, bandMat));
   const cap = new THREE.Mesh(a.capGeo, a.capMat);
   cap.position.y = 0.32;
   g.add(cap);
+  g.scale.setScalar(look.scale);
   scene.add(g);
   return g;
 }
@@ -195,7 +232,7 @@ function ornamentRuntime(game) {
   return {
     cooldown: (s) => s.ornCooldown,
     fire(origin, aim, start) {
-      const mesh = makeOrnament(game.scene);
+      const mesh = makeOrnament(game.scene, lookFor(game.progress, 'ornament'));
       mesh.position.set(start.x, start.y, start.z);
       balls.push({ mesh, start, end: { x: aim.x, y: 0.3, z: aim.z }, t: 0 });
     },
