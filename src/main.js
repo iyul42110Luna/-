@@ -1,7 +1,7 @@
 import './ui/ui.css';
 import { createGame } from './game.js';
 import { loadProgress, saveProgress, hasSave, clearSave } from './state/save.js';
-import { buyUpgrade, createInitialProgress } from './state/progress.js';
+import { buyUpgrade, createInitialProgress, unlockWeapon } from './state/progress.js';
 import { zoneRatio } from './world/zoneState.js';
 import { nextMode } from './systems/modes.js';
 import { attachCombat } from './systems/combat.js';
@@ -49,6 +49,15 @@ const shop = createShop(ui, {
     game.setProgress(next);
     game.onProgress(next, 'buy');
     shop.render();
+  },
+  onUnlock: (id) => {
+    const next = unlockWeapon(game.progress, id);
+    if (next === game.progress) return;
+    game.setProgress(next);
+    game.onProgress(next, 'buy');
+    shop.render();
+    const w = weaponById(id);
+    hud.toast(`${w.name} 해금! ${w.key.slice(-1)}번 키로 바꿔요.`);
   },
   onClose: () => dispatch('toggleShop'),
 });
@@ -111,6 +120,8 @@ game.hooks.push((dt) => {
     zoneName: currentZone.name,
     ratio: zoneRatio(game.state, currentZone.index),
     weaponName: weaponById(game.weaponId).name,
+    weaponId: game.weaponId,
+    unlocked: game.progress.unlocked,
   });
 });
 
@@ -139,6 +150,9 @@ if (params.has('ending')) {
   game.fastForward(1.5);
   game.burstMachine('core', { reward: false });
 }
+// ?unlockall unlocks weapons 2-4, ?weapon=<id> selects one (headless screenshots)
+if (params.has('unlockall')) game.setProgress({ ...game.progress, unlocked: { laser: true, cane: true, ornament: true } });
+if (params.has('weapon')) game.selectWeapon(params.get('weapon'));
 if (params.has('sim')) game.fastForward(Number(params.get('sim')) || 0);
 if (params.has('shop')) dispatch('toggleShop');
 

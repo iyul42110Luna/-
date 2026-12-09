@@ -69,6 +69,22 @@ const ICONS = {
     { t: 'rect', a: { x: 35, y: 31, width: 11, height: 6 }, fill: '#ffd54f' },
     { t: 'rect', a: { x: 9, y: 52, width: 46, height: 6 }, fill: '#37474f' },
   ],
+  laser: [
+    { t: 'rect', a: { x: 20, y: 35, width: 42, height: 10 }, fill: '#ff5252' },
+    { t: 'rect', a: { x: 20, y: 38, width: 42, height: 4 }, fill: '#ffcdd2' },
+    { t: 'circle', a: { cx: 16, cy: 40, r: 9 }, fill: '#ff1a1a' },
+  ],
+  cane: [
+    { t: 'path', a: { d: 'M38 58 L38 22 C38 6 16 6 16 22' }, stroke: '#f5f5f5', w: 9 },
+    { t: 'path', a: { d: 'M38 52 L38 46 M38 36 L38 30 M20 12 L26 9' }, stroke: '#d32f2f', w: 9 },
+  ],
+  ornament: [
+    { t: 'path', a: { d: 'M32 12 C32 4 40 4 40 10' }, stroke: '#b0bec5', w: 3 },
+    { t: 'circle', a: { cx: 32, cy: 38, r: 20 }, fill: '#c62828' },
+    { t: 'rect', a: { x: 12, y: 34, width: 40, height: 7 }, fill: '#ffd54f' },
+    { t: 'rect', a: { x: 26, y: 12, width: 12, height: 8 }, fill: '#b0bec5' },
+    { t: 'circle', a: { cx: 24, cy: 30, r: 4 }, fill: '#ef9a9a' },
+  ],
   crack: [
     { t: 'rect', a: { x: 8, y: 8, width: 42, height: 42, rx: 3 }, fill: '#90a4ae' },
     { t: 'rect', a: { x: 8, y: 8, width: 42, height: 8, rx: 3 }, fill: '#b0bec5' },
@@ -161,7 +177,7 @@ function gridToSvg(grid) {
   return svg;
 }
 
-/** @param {'gear'|'star'|'bomb'|'rudolph'|'machine'|'crack'} key @param {number} sizePx */
+/** @param {'gear'|'star'|'bomb'|'rudolph'|'machine'|'crack'|'laser'|'cane'|'ornament'} key @param {number} sizePx */
 export function drawIcon(key, sizePx = 24) {
   if (!cache.has(key)) cache.set(key, gridToSvg(sampleGrid(ICONS[key])));
   const svg = /** @type {SVGElement} */ (cache.get(key).cloneNode(true));

@@ -1,55 +1,82 @@
 import { UPGRADES } from '../config.js';
-import { upgradeCost, canBuy } from '../state/progress.js';
+import { upgradeCost, canBuy, isUnlocked, canUnlock } from '../state/progress.js';
+import { WEAPONS, LOCKABLE, weaponById } from '../weapons/catalog.js';
 import { drawIcon } from './icons.js';
 
-/** Upgrade shop overlay. `onBuy(id)` performs the purchase; `onClose()` asks to close. */
-export function createShop(root, { getProgress, onBuy, onClose }) {
-  const overlay = document.createElement('div');
-  overlay.className = 'overlay';
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+/** One shop row: name (+ level line), price with an icon, and a button. */
+function makeRow(name, iconKey, onClick) {
+  const row = el('div', 'shop-item');
+  const info = el('div');
+  const nameEl = el('div', 'name', name);
+  const lv = el('div', 'lv');
+  info.append(nameEl, lv);
+  const price = el('div', 'price');
+  const priceText = el('span');
+  price.append(drawIcon(iconKey, 18), priceText);
+  const btn = el('button', 'btn');
+  btn.addEventListener('click', onClick);
+  row.append(info, price, btn);
+  return { row, lv, price, priceText, btn };
+}
+
+/**
+ * Upgrade shop overlay: weapon unlocks (stars) on top, then upgrades grouped by weapon (gears).
+ * Groups for weapons that are still locked stay hidden.
+ */
+export function createShop(root, { getProgress, onBuy, onUnlock, onClose }) {
+  const overlay = el('div', 'overlay');
   overlay.style.display = 'none';
-  const panel = document.createElement('div');
-  panel.className = 'panel';
+  const panel = el('div', 'panel');
 
-  const h = document.createElement('h2');
+  const h = el('h2');
   h.append(drawIcon('gear', 30), '업그레이드 상점');
-  const sub = document.createElement('p');
-  sub.className = 'sub';
-  const have = document.createElement('span');
-  sub.append('가진 톱니', drawIcon('gear', 18), have);
+  const sub = el('p', 'sub');
+  const haveGears = el('span');
+  const haveStars = el('span');
+  sub.append('가진 톱니', drawIcon('gear', 18), haveGears, '  별', drawIcon('star', 18), haveStars);
 
-  const list = document.createElement('div');
-  list.className = 'shop-list';
-  const rows = {};
-  for (const [id, def] of Object.entries(UPGRADES)) {
-    const row = document.createElement('div');
-    row.className = 'shop-item';
-    const info = document.createElement('div');
-    const name = document.createElement('div');
-    name.className = 'name';
-    name.textContent = def.label;
-    const lv = document.createElement('div');
-    lv.className = 'lv';
-    info.append(name, lv);
-    const price = document.createElement('div');
-    price.className = 'price';
-    const priceText = document.createElement('span');
-    price.append(drawIcon('gear', 18), priceText);
-    const btn = document.createElement('button');
-    btn.className = 'btn';
-    btn.addEventListener('click', () => onBuy(id));
-    row.append(info, price, btn);
-    list.appendChild(row);
-    rows[id] = { lv, price, priceText, btn };
+  const list = el('div', 'shop-list');
+
+  // --- weapon unlocks
+  list.append(el('div', 'shop-group-title', '무기 해금'));
+  const unlockRows = {};
+  for (const id of LOCKABLE) {
+    const w = weaponById(id);
+    const r = makeRow(w.name, 'star', () => onUnlock(id));
+    r.lv.textContent = `${WEAPONS.indexOf(w) + 1}번 키`;
+    r.priceText.textContent = String(w.starCost);
+    list.append(r.row);
+    unlockRows[id] = r;
   }
 
-  const foot = document.createElement('div');
-  foot.className = 'foot';
-  const close = document.createElement('button');
-  close.className = 'btn red';
-  close.textContent = '닫기';
+  // --- upgrades, one group per weapon, then the shared ones
+  const groups = {};
+  const rows = {};
+  const groupKeys = [...WEAPONS.map((w) => w.id), null];
+  for (const key of groupKeys) {
+    const group = el('div', 'shop-group');
+    group.append(el('div', 'shop-group-title', key ? weaponById(key).name : '공통'));
+    for (const [id, def] of Object.entries(UPGRADES)) {
+      if (def.weapon !== key) continue;
+      const r = makeRow(def.label, 'gear', () => onBuy(id));
+      group.append(r.row);
+      rows[id] = r;
+    }
+    list.append(group);
+    groups[key ?? 'shared'] = { group, weapon: key };
+  }
+
+  const foot = el('div', 'foot');
+  const close = el('button', 'btn red', '닫기');
   close.addEventListener('click', () => onClose());
-  const hint = document.createElement('div');
-  hint.textContent = 'E 키로 닫기';
+  const hint = el('div', null, 'E 키로 닫기');
   hint.style.marginTop = '8px';
   foot.append(close, hint);
 
@@ -60,7 +87,21 @@ export function createShop(root, { getProgress, onBuy, onClose }) {
 
   function render() {
     const p = getProgress();
-    have.textContent = Math.floor(p.gears).toLocaleString('ko-KR');
+    haveGears.textContent = Math.floor(p.gears).toLocaleString('ko-KR');
+    haveStars.textContent = Math.floor(p.stars).toLocaleString('ko-KR');
+
+    for (const id of LOCKABLE) {
+      const r = unlockRows[id];
+      const done = isUnlocked(p, id);
+      r.price.style.visibility = done ? 'hidden' : '';
+      r.btn.textContent = done ? '해금됨' : '해금';
+      r.btn.disabled = done || !canUnlock(p, id);
+    }
+
+    for (const { group, weapon } of Object.values(groups)) {
+      group.style.display = weapon && !isUnlocked(p, weapon) ? 'none' : '';
+    }
+
     for (const [id, def] of Object.entries(UPGRADES)) {
       const r = rows[id];
       const level = p.upgrades[id];

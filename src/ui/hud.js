@@ -1,4 +1,5 @@
 import { drawIcon } from './icons.js';
+import { WEAPONS } from '../weapons/catalog.js';
 
 function chip(iconKey, cls = '') {
   const el = document.createElement('div');
@@ -27,19 +28,30 @@ export function createHud(root) {
   right.append(zone.el, ratio.el);
   top.append(left, right);
 
+  // --- bottom: weapon slots 1-4, then the current weapon's name and the shop hint
   const bottom = document.createElement('div');
   bottom.className = 'hud-row hud-bottom';
+  const slotsEl = document.createElement('div');
+  slotsEl.className = 'chip slots';
+  const slots = {};
+  WEAPONS.forEach((w, i) => {
+    const s = document.createElement('div');
+    s.className = 'slot';
+    const key = document.createElement('span');
+    key.className = 'key';
+    key.textContent = String(i + 1);
+    s.append(key, drawIcon(w.icon, 26));
+    slotsEl.appendChild(s);
+    slots[w.id] = s;
+  });
   const weapon = document.createElement('div');
   weapon.className = 'chip weapon';
-  const key = document.createElement('span');
-  key.className = 'key';
-  key.textContent = '1';
   const weaponName = document.createElement('span');
   const hint = document.createElement('span');
   hint.className = 'hint';
   hint.textContent = 'E 상점';
-  weapon.append(key, drawIcon('bomb', 26), weaponName, hint);
-  bottom.append(weapon);
+  weapon.append(weaponName, hint);
+  bottom.append(slotsEl, weapon);
 
   const toastEl = document.createElement('div');
   toastEl.className = 'toast';
@@ -53,9 +65,10 @@ export function createHud(root) {
   return {
     el: hud,
     show(v) { hud.style.display = v ? '' : 'none'; },
-    update({ gears: g, stars: s, zoneName, ratio: r, weaponName: w }) {
+    update({ gears: g, stars: s, zoneName, ratio: r, weaponName: w, weaponId = 'bomb', unlocked = {} }) {
       const pct = Math.floor(r * 100);
-      const sig = `${g}|${s}|${zoneName}|${pct}|${w}`;
+      const locks = WEAPONS.map((x) => (x.starCost === 0 || unlocked[x.id] ? 1 : 0)).join('');
+      const sig = `${g}|${s}|${zoneName}|${pct}|${w}|${weaponId}|${locks}`;
       if (sig === last) return;
       last = sig;
       gears.text.textContent = Math.floor(g).toLocaleString('ko-KR');
@@ -63,6 +76,10 @@ export function createHud(root) {
       zone.text.textContent = zoneName;
       ratio.text.textContent = `${pct}%`;
       weaponName.textContent = w;
+      for (const x of WEAPONS) {
+        slots[x.id].classList.toggle('active', x.id === weaponId);
+        slots[x.id].classList.toggle('locked', !(x.starCost === 0 || unlocked[x.id]));
+      }
     },
     toast(text, ms = 2600) {
       toastEl.textContent = text;
