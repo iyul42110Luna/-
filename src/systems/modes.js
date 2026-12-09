@@ -1,10 +1,11 @@
-/** @typedef {'title'|'intro'|'playing'|'shop'|'ending'|'ended'} Mode */
+/** @typedef {'title'|'intro'|'playing'|'shop'|'paused'|'ending'|'ended'} Mode */
 
 const TRANSITIONS = {
   title: { start: 'intro' },
   intro: { introDone: 'playing' },
-  playing: { toggleShop: 'shop', coreDestroyed: 'ending' },
+  playing: { toggleShop: 'shop', pause: 'paused', coreDestroyed: 'ending' },
   shop: { toggleShop: 'playing' },
+  paused: { pause: 'playing', resume: 'playing', toTitle: 'title' },
   ending: { endingDone: 'ended' },
   ended: { toTitle: 'title' },
 };

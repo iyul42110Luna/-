@@ -106,3 +106,33 @@
 @keyframes merry-in { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
 .evolve-line .btn { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex: none; }
 .evolve-text { flex: 1; }
+
+/* ---------- pause menu, guide bubble, achievement popup ---------- */
+.pause-panel { width: min(440px, calc(100vw - 32px)); }
+.pause-buttons { display: grid; gap: 10px; margin-top: 10px; }
+.pause-buttons .btn { font-size: 18px; padding: 10px 16px; }
+.btn.ghost { background: #3a4a70; color: #fff; }
+.btn.ghost:hover:not(:disabled) { background: #46588a; }
+.ach-row.done { background: #3b4f2f; }
+.ach-row:not(.done) .name { color: #c5cfdb; }
+.ach-mark { min-width: 36px; text-align: right; font-weight: 800; color: #ffd54f; }
+.guide-bubble {
+  position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%);
+  padding: 10px 18px; border-radius: 12px; background: #fff; color: #1f2a33;
+  border: 3px solid #1f2a33; box-shadow: 0 4px 0 #1f2a33;
+  font-weight: 800; font-size: 18px; white-space: nowrap; pointer-events: none;
+  opacity: 0; transition: opacity 0.25s;
+}
+.guide-bubble.show { opacity: 1; }
+.guide-bubble::after {
+  content: ''; position: absolute; left: 50%; bottom: -12px; margin-left: -9px;
+  border: 9px solid transparent; border-top-color: #1f2a33; border-bottom: 0;
+}
+.ach-popup {
+  position: absolute; left: 50%; top: 130px; transform: translateX(-50%) scale(0.9);
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 20px; border-radius: 12px; background: #2e7d32; border: 3px solid #ffd54f;
+  box-shadow: 0 5px 0 #1f2a33; font-weight: 900; font-size: 20px; color: #fff; white-space: nowrap;
+  opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none;
+}
+.ach-popup.show { opacity: 1; transform: translateX(-50%) scale(1); }

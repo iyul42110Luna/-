@@ -85,6 +85,17 @@ const ICONS = {
     { t: 'rect', a: { x: 26, y: 12, width: 12, height: 8 }, fill: '#b0bec5' },
     { t: 'circle', a: { cx: 24, cy: 30, r: 4 }, fill: '#ef9a9a' },
   ],
+  trophy: [
+    { t: 'circle', a: { cx: 16, cy: 18, r: 7 }, fill: '#ffa000' },
+    { t: 'circle', a: { cx: 48, cy: 18, r: 7 }, fill: '#ffa000' },
+    { t: 'rect', a: { x: 18, y: 10, width: 28, height: 22, rx: 4 }, fill: '#ffca28' },
+    { t: 'rect', a: { x: 28, y: 32, width: 8, height: 12 }, fill: '#ffa000' },
+    { t: 'rect', a: { x: 18, y: 44, width: 28, height: 9 }, fill: '#8d6e63' },
+  ],
+  pause: [
+    { t: 'rect', a: { x: 16, y: 12, width: 12, height: 40 }, fill: '#eceff1' },
+    { t: 'rect', a: { x: 36, y: 12, width: 12, height: 40 }, fill: '#eceff1' },
+  ],
   crack: [
     { t: 'rect', a: { x: 8, y: 8, width: 42, height: 42, rx: 3 }, fill: '#90a4ae' },
     { t: 'rect', a: { x: 8, y: 8, width: 42, height: 8, rx: 3 }, fill: '#b0bec5' },
@@ -177,7 +188,7 @@ function gridToSvg(grid) {
   return svg;
 }
 
-/** @param {'gear'|'star'|'bomb'|'rudolph'|'machine'|'crack'|'laser'|'cane'|'ornament'} key @param {number} sizePx */
+/** @param {'gear'|'star'|'bomb'|'rudolph'|'machine'|'crack'|'laser'|'cane'|'ornament'|'trophy'|'pause'} key @param {number} sizePx */
 export function drawIcon(key, sizePx = 24) {
   if (!cache.has(key)) cache.set(key, gridToSvg(sampleGrid(ICONS[key])));
   const svg = /** @type {SVGElement} */ (cache.get(key).cloneNode(true));

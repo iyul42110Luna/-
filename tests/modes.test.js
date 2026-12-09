@@ -28,3 +28,21 @@ describe('nextMode', () => {
     expect(nextMode('playing', 'nonsense')).toBe('playing');
   });
 });
+
+describe('pause', () => {
+  test('Esc pauses and resumes play; the menu can go back to the title', () => {
+    expect(nextMode('playing', 'pause')).toBe('paused');
+    expect(nextMode('paused', 'pause')).toBe('playing');
+    expect(nextMode('paused', 'resume')).toBe('playing');
+    expect(nextMode('paused', 'toTitle')).toBe('title');
+  });
+
+  test('Esc is ignored in the shop, title, intro and ending', () => {
+    for (const m of ['shop', 'title', 'intro', 'ending', 'ended']) expect(nextMode(m, 'pause')).toBe(m);
+  });
+
+  test('the shop cannot open while paused', () => {
+    expect(nextMode('paused', 'toggleShop')).toBe('paused');
+    expect(nextMode('paused', 'coreDestroyed')).toBe('paused');
+  });
+});
