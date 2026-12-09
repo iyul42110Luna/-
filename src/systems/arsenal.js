@@ -9,8 +9,8 @@ import { BASE } from '../config.js';
 import { isHittable, machinesInRadius, machinesOnSegment } from '../world/zoneState.js';
 import { box, mat } from '../render/factoryScene.js';
 import { lookFor } from '../weapons/looks.js';
+import { currentWeapon } from '../weapons/evolution.js';
 
-const lockedToast = (w) => `${w.name}: 상점에서 별 ${w.starCost}개로 해금할 수 있어요.`;
 
 const GIFT = 0.55;
 
@@ -287,15 +287,20 @@ export function attachArsenal(game, effects, hud) {
   const { rudolph, input } = game;
   const runtimes = { bomb: bombRuntime(game), laser: laserRuntime(game), cane: caneRuntime(game), ornament: ornamentRuntime(game) };
   const cooldowns = Object.fromEntries(WEAPONS.map((w) => [w.id, createWeaponState()]));
-  game.weaponId = 'bomb';
+  // One weapon at a time: it follows the save's evolution (see weapons/evolution.js).
+  game.weaponId = currentWeapon(game.progress);
+  const setProgress = game.setProgress;
+  game.setProgress = (p) => {
+    const before = currentWeapon(game.progress);
+    setProgress(p);
+    const now = currentWeapon(game.progress);
+    if (now !== before) game.weaponId = now; // evolved (or a new game): carry the new weapon
+  };
 
+  /** Dev/test hook: use an earlier weapon already reached. Players have no key for this. */
   game.selectWeapon = (id) => {
     const w = weaponById(id);
-    if (!w) return false;
-    if (!isUnlocked(game.progress, id)) {
-      hud.toast(lockedToast(w));
-      return false;
-    }
+    if (!w || !isUnlocked(game.progress, id)) return false;
     if (!runtimes[id]) return false;
     game.weaponId = id;
     return true;
@@ -324,10 +329,6 @@ export function attachArsenal(game, effects, hud) {
   }
 
   function update(dt) {
-    // Drain number keys every frame so a press in the shop/title/ending isn't applied later.
-    for (const w of WEAPONS) {
-      if (input.takePressed?.(w.key) && game.firingEnabled && dt !== 0) game.selectWeapon(w.id);
-    }
     if (dt === 0) return;
     if (game.firingEnabled && (game.autoplay || input.isFiring())) {
       const aim = game.autoplay ? nearestTarget() : input.aimPoint();
@@ -339,7 +340,7 @@ export function attachArsenal(game, effects, hud) {
   function reset() {
     for (const rt of Object.values(runtimes)) rt.reset();
     for (const ws of Object.values(cooldowns)) ws.lastFire = -Infinity;
-    if (!isUnlocked(game.progress, game.weaponId)) game.weaponId = 'bomb';
+    game.weaponId = currentWeapon(game.progress);
   }
 
   const resetCombat = game.resetCombat;

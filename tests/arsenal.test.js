@@ -63,39 +63,42 @@ describe('arsenal: switching and the laser', () => {
     expect(alive(game, 'packing-11')).toBe(true);
   });
 
-  test('locked weapon cannot be selected and the player is told why', () => {
-    const { game, toasts } = armed();
+  test('a weapon not reached yet cannot be selected', () => {
+    const { game } = armed();
     expect(game.selectWeapon('cane')).toBe(false);
     expect(game.weaponId).toBe('bomb');
-    expect(toasts.at(-1)).toContain('별 10개');
   });
 
-  test('number keys switch weapons only while playing', () => {
+  test('number keys no longer switch weapons (one weapon that evolves)', () => {
     const { game, press } = armed({ unlockAll: true });
-    game.firingEnabled = false;
-    press('Digit2');
-    step(game, 1 / 60);
-    expect(game.weaponId).toBe('bomb');
-    game.firingEnabled = true;
-    press('Digit2');
-    step(game, 1 / 60);
-    expect(game.weaponId).toBe('laser');
+    expect(game.weaponId).toBe('ornament');
+    for (const k of ['Digit1', 'Digit2', 'Digit3']) { press(k); step(game, 1 / 60); }
+    expect(game.weaponId).toBe('ornament');
   });
 
   test('cooldown is per weapon', () => {
     const { game } = armed({ unlockAll: true });
+    game.selectWeapon('bomb');
     expect(game.fireWeapon({ x: -8, z: -1 })).toBe(true);
     expect(game.fireWeapon({ x: -8, z: -1 })).toBe(false);
     game.selectWeapon('laser');
     expect(game.fireWeapon({ x: -8, z: -1 })).toBe(true);
   });
 
-  test('a bomb already in the air still lands after switching weapons', () => {
-    const { game } = armed({ unlockAll: true });
+  test('a bomb already in the air still lands after the weapon evolves', () => {
+    const { game } = armed();
     game.fireWeapon({ x: -8, z: -1 }); // packing-8
-    game.selectWeapon('laser');
+    game.setProgress({ ...game.progress, unlocked: { ...game.progress.unlocked, laser: true } });
+    expect(game.weaponId).toBe('laser');
     step(game, 0.75);
     expect(alive(game, 'packing-8')).toBe(false);
+  });
+
+  test('continuing a save starts with the furthest weapon reached', () => {
+    const { game } = armed();
+    game.setProgress({ ...game.progress, unlocked: { laser: true, cane: true, ornament: false } });
+    game.resetCombat();
+    expect(game.weaponId).toBe('cane');
   });
 
   test('a new game with weapons locked again falls back to the gift bomb', () => {
@@ -159,26 +162,6 @@ describe('arsenal: review fixes', () => {
     return out;
   }
 
-  test('a number key pressed while not playing is dropped, not applied later', () => {
-    const { game, press } = armed({ unlockAll: true });
-    game.firingEnabled = false;
-    press('Digit2');
-    step(game, 1 / 60);
-    game.firingEnabled = true;
-    step(game, 1 / 60);
-    expect(game.weaponId).toBe('bomb');
-  });
-
-  test('a number key pressed while paused (dt = 0) is dropped too', () => {
-    const { game, press } = armed({ unlockAll: true });
-    press('Digit3');
-    for (const h of game.hooks) h(0, game.time);
-    game.firingEnabled = false;
-    step(game, 1 / 60);
-    game.firingEnabled = true;
-    step(game, 1 / 60);
-    expect(game.weaponId).toBe('bomb');
-  });
 
   test('laser beams reuse one material across shots', () => {
     const { game, scene } = armed({ unlockAll: true });
