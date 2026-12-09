@@ -45,12 +45,35 @@ function bombRuntime(game) {
   };
 }
 
+// Projectile meshes share one set of geometries/materials for the whole session: creating them per shot
+// leaks GPU buffers, and creating/disposing a material per shot forces shader recompiles (stutter).
+let shared = null;
+function assets() {
+  if (shared) return shared;
+  const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, ...extra });
+  shared = {
+    beamGeo: new THREE.BoxGeometry(1, 1, 1),
+    caneGeo: new THREE.BoxGeometry(0.16, 0.16, 0.16),
+    caneMats: [std(0xd32f2f), std(0xf5f5f5)],
+    ballGeo: new THREE.SphereGeometry(0.3, 14, 10),
+    ballMat: std(0xc62828, { roughness: 0.3 }),
+    bandGeo: new THREE.BoxGeometry(0.62, 0.1, 0.62),
+    bandMat: std(0xffd54f),
+    capGeo: new THREE.BoxGeometry(0.16, 0.12, 0.16),
+    capMat: std(0xb0bec5),
+    shardGeo: new THREE.SphereGeometry(0.11, 8, 6),
+    shardMats: [0xc62828, 0x2e7d32, 0xffd54f].map((c) => std(c, { emissive: c, emissiveIntensity: 0.6 })),
+  };
+  return shared;
+}
+
 const BEAM_LIFE = 0.2;
 
 /** Red-nose laser: instant straight beams; everything they cross bursts. */
 function laserRuntime(game) {
   const beams = [];
-  const geo = new THREE.BoxGeometry(1, 1, 1);
+  // One material per runtime, kept for the session; all live beams fade together (cooldown > beam life).
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 1 });
   return {
     cooldown: (s) => s.laserCooldown,
     fire(origin, aim, start) {
@@ -59,7 +82,7 @@ function laserRuntime(game) {
         for (const id of machinesOnSegment(game.state, a, b, s.laserHalfWidth)) game.burstMachine(id);
         const dx = b.x - a.x;
         const dz = b.z - a.z;
-        const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 1 }));
+        const mesh = new THREE.Mesh(assets().beamGeo, beamMat);
         mesh.position.set((a.x + b.x) / 2, start.y, (a.z + b.z) / 2);
         mesh.scale.set(Math.hypot(dx, dz), 0.18, s.laserHalfWidth * 2);
         mesh.rotation.y = -Math.atan2(dz, dx);
@@ -68,19 +91,19 @@ function laserRuntime(game) {
       }
     },
     update(dt) {
+      let maxLife = 0;
       for (let i = beams.length - 1; i >= 0; i--) {
         const b = beams[i];
         b.life -= dt;
-        b.mesh.material.opacity = Math.max(b.life / BEAM_LIFE, 0);
         if (b.life <= 0) {
           beams.splice(i, 1);
           game.scene.remove(b.mesh);
-          b.mesh.material.dispose();
-        }
+        } else maxLife = Math.max(maxLife, b.life);
       }
+      beamMat.opacity = maxLife / BEAM_LIFE;
     },
     reset() {
-      for (const b of beams) { game.scene.remove(b.mesh); b.mesh.material.dispose(); }
+      for (const b of beams) game.scene.remove(b.mesh);
       beams.length = 0;
     },
   };
@@ -91,8 +114,7 @@ const CANE_HEIGHT = 1.0;
 /** A blocky J-shaped candy cane, red and white stripes. */
 function makeCane(scene) {
   const g = new THREE.Group();
-  const geo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
-  const mats = [new THREE.MeshStandardMaterial({ color: 0xd32f2f }), new THREE.MeshStandardMaterial({ color: 0xf5f5f5 })];
+  const { caneGeo: geo, caneMats: mats } = assets();
   const cells = [];
   for (let j = 0; j < 6; j++) cells.push([0, j]); // shaft
   cells.push([-1, 6], [-2, 6], [-3, 5], [-3, 4]); // hook
@@ -146,14 +168,12 @@ function caneRuntime(game) {
   };
 }
 
-const SHARD_COLORS = [0xc62828, 0x2e7d32, 0xffd54f];
-
 function makeOrnament(scene) {
+  const a = assets();
   const g = new THREE.Group();
-  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.3 })));
-  const band = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.1, 0.62), new THREE.MeshStandardMaterial({ color: 0xffd54f }));
-  g.add(band);
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.16), new THREE.MeshStandardMaterial({ color: 0xb0bec5 }));
+  g.add(new THREE.Mesh(a.ballGeo, a.ballMat));
+  g.add(new THREE.Mesh(a.bandGeo, a.bandMat));
+  const cap = new THREE.Mesh(a.capGeo, a.capMat);
   cap.position.y = 0.32;
   g.add(cap);
   scene.add(g);
@@ -161,11 +181,8 @@ function makeOrnament(scene) {
 }
 
 function makeShard(scene, n) {
-  const c = SHARD_COLORS[n % SHARD_COLORS.length];
-  const m = new THREE.Mesh(
-    new THREE.SphereGeometry(0.11, 8, 6),
-    new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6 }),
-  );
+  const a = assets();
+  const m = new THREE.Mesh(a.shardGeo, a.shardMats[n % a.shardMats.length]);
   scene.add(m);
   return m;
 }
@@ -174,7 +191,7 @@ function makeShard(scene, n) {
 function ornamentRuntime(game) {
   const balls = [];
   const shards = [];
-  const drop = (m) => { game.scene.remove(m); m.geometry?.dispose(); };
+  const drop = (m) => game.scene.remove(m);
   return {
     cooldown: (s) => s.ornCooldown,
     fire(origin, aim, start) {
@@ -270,10 +287,11 @@ export function attachArsenal(game, effects, hud) {
   }
 
   function update(dt) {
-    if (dt === 0) return;
-    if (game.firingEnabled) {
-      for (const w of WEAPONS) if (input.takePressed?.(w.key)) game.selectWeapon(w.id);
+    // Drain number keys every frame so a press in the shop/title/ending isn't applied later.
+    for (const w of WEAPONS) {
+      if (input.takePressed?.(w.key) && game.firingEnabled && dt !== 0) game.selectWeapon(w.id);
     }
+    if (dt === 0) return;
     if (game.firingEnabled && (game.autoplay || input.isFiring())) {
       const aim = game.autoplay ? nearestTarget() : input.aimPoint();
       if (aim) game.fireWeapon(aim);

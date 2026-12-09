@@ -147,3 +147,64 @@ describe('arsenal: cane and ornament', () => {
     expect(scene.children.length).toBe(before);
   });
 });
+
+describe('arsenal: review fixes', () => {
+  /** Meshes added to the scene while `fn` runs. */
+  function added(scene, fn) {
+    const out = [];
+    const orig = scene.add.bind(scene);
+    scene.add = (...objs) => { for (const o of objs) o.traverse((m) => { if (m.isMesh) out.push(m); }); return orig(...objs); };
+    fn();
+    scene.add = orig;
+    return out;
+  }
+
+  test('a number key pressed while not playing is dropped, not applied later', () => {
+    const { game, press } = armed({ unlockAll: true });
+    game.firingEnabled = false;
+    press('Digit2');
+    step(game, 1 / 60);
+    game.firingEnabled = true;
+    step(game, 1 / 60);
+    expect(game.weaponId).toBe('bomb');
+  });
+
+  test('a number key pressed while paused (dt = 0) is dropped too', () => {
+    const { game, press } = armed({ unlockAll: true });
+    press('Digit3');
+    for (const h of game.hooks) h(0, game.time);
+    game.firingEnabled = false;
+    step(game, 1 / 60);
+    game.firingEnabled = true;
+    step(game, 1 / 60);
+    expect(game.weaponId).toBe('bomb');
+  });
+
+  test('laser beams reuse one material across shots', () => {
+    const { game, scene } = armed({ unlockAll: true });
+    game.selectWeapon('laser');
+    const a = added(scene, () => game.fireWeapon({ x: 5, z: 0 }));
+    step(game, 1.3);
+    const b = added(scene, () => game.fireWeapon({ x: 5, z: 0 }));
+    expect(a.length).toBeGreaterThan(0);
+    expect(b[0].material).toBe(a[0].material);
+  });
+
+  test('canes, ornaments and shards reuse shared geometry and materials', () => {
+    const { game, scene } = armed({ unlockAll: true });
+    const throwBoth = () => added(scene, () => {
+      for (const w of ['cane', 'ornament']) { game.selectWeapon(w); game.fireWeapon({ x: -8, z: -1 }); }
+      step(game, 0.85);
+    });
+    const first = throwBoth();
+    step(game, 2);
+    const second = throwBoth();
+    const geos = new Set(first.map((m) => m.geometry));
+    const mats = new Set(first.map((m) => m.material));
+    expect(second.length).toBe(first.length);
+    for (const m of second) {
+      expect(geos.has(m.geometry)).toBe(true);
+      expect(mats.has(m.material)).toBe(true);
+    }
+  });
+});
