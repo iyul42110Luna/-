@@ -5,22 +5,22 @@ import {
 
 describe('upgradeCost', () => {
   test('grows geometrically and is infinite at max level', () => {
-    expect(upgradeCost('bombRange', 0)).toBe(90);
-    expect(upgradeCost('bombRange', 1)).toBe(144);
+    expect(upgradeCost('bombRange', 0)).toBe(60);
+    expect(upgradeCost('bombRange', 1)).toBe(96);
     expect(upgradeCost('bombRange', 5)).toBe(Infinity);
-    expect(upgradeCost('bombCount', 1)).toBe(900);
+    expect(upgradeCost('bombCount', 1)).toBe(600);
   });
 });
 
 describe('buyUpgrade', () => {
   test('spends gears and raises the level', () => {
-    const p = buyUpgrade({ ...createInitialProgress(), gears: 150 }, 'bombRange');
-    expect(p.gears).toBe(60);
+    const p = buyUpgrade({ ...createInitialProgress(), gears: 100 }, 'bombRange');
+    expect(p.gears).toBe(40);
     expect(p.upgrades.bombRange).toBe(1);
   });
 
   test('does nothing when gears are short', () => {
-    const p = buyUpgrade({ ...createInitialProgress(), gears: 150 }, 'bombRange'); // 60 left < 144
+    const p = buyUpgrade({ ...createInitialProgress(), gears: 100 }, 'bombRange'); // 40 left < 96
     expect(buyUpgrade(p, 'bombRange')).toEqual(p);
   });
 

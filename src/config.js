@@ -3,24 +3,25 @@
  *   |'ornRange'|'ornRate'|'ornShards'|'moveSpeed'|'gearYield'} UpgradeId
  */
 
-// Prices were tripled on 12/16: one stage's gears used to nearly max a weapon (see tests/balance.test.js).
+// Prices are 2x the originals (12/16): at 1x one stage's gears nearly maxed a weapon, 3x felt too grindy.
+// tests/balance.test.js keeps one stage from buying more than half of a weapon's upgrades.
 // `weapon: null` = shared upgrade.
 /** @type {Record<UpgradeId, {label: string, baseCost: number, growth: number, maxLevel: number, weapon: import('./weapons/catalog.js').WeaponId | null}>} */
 export const UPGRADES = {
-  bombRange: { label: '선물 폭탄 범위', baseCost: 90, growth: 1.6, maxLevel: 5, weapon: 'bomb' },
-  bombRate: { label: '선물 폭탄 연사', baseCost: 75, growth: 1.6, maxLevel: 5, weapon: 'bomb' },
-  bombCount: { label: '선물 폭탄 개수', baseCost: 360, growth: 2.5, maxLevel: 2, weapon: 'bomb' },
-  laserRange: { label: '레이저 길이·굵기', baseCost: 120, growth: 1.6, maxLevel: 5, weapon: 'laser' },
-  laserRate: { label: '레이저 연사', baseCost: 105, growth: 1.6, maxLevel: 5, weapon: 'laser' },
-  laserCount: { label: '레이저 줄기 수', baseCost: 450, growth: 2.5, maxLevel: 2, weapon: 'laser' },
-  caneRange: { label: '부메랑 거리·크기', baseCost: 120, growth: 1.6, maxLevel: 5, weapon: 'cane' },
-  caneRate: { label: '부메랑 연사', baseCost: 105, growth: 1.6, maxLevel: 5, weapon: 'cane' },
-  caneCount: { label: '부메랑 개수', baseCost: 450, growth: 2.5, maxLevel: 2, weapon: 'cane' },
-  ornRange: { label: '장식볼 폭발 범위', baseCost: 135, growth: 1.6, maxLevel: 5, weapon: 'ornament' },
-  ornRate: { label: '장식볼 연사', baseCost: 120, growth: 1.6, maxLevel: 5, weapon: 'ornament' },
-  ornShards: { label: '장식볼 파편 수', baseCost: 420, growth: 2.2, maxLevel: 3, weapon: 'ornament' },
-  moveSpeed: { label: '루돌프 이동 속도', baseCost: 60, growth: 1.6, maxLevel: 5, weapon: null },
-  gearYield: { label: '톱니 획득량', baseCost: 120, growth: 1.7, maxLevel: 5, weapon: null },
+  bombRange: { label: '선물 폭탄 범위', baseCost: 60, growth: 1.6, maxLevel: 5, weapon: 'bomb' },
+  bombRate: { label: '선물 폭탄 연사', baseCost: 50, growth: 1.6, maxLevel: 5, weapon: 'bomb' },
+  bombCount: { label: '선물 폭탄 개수', baseCost: 240, growth: 2.5, maxLevel: 2, weapon: 'bomb' },
+  laserRange: { label: '레이저 길이·굵기', baseCost: 80, growth: 1.6, maxLevel: 5, weapon: 'laser' },
+  laserRate: { label: '레이저 연사', baseCost: 70, growth: 1.6, maxLevel: 5, weapon: 'laser' },
+  laserCount: { label: '레이저 줄기 수', baseCost: 300, growth: 2.5, maxLevel: 2, weapon: 'laser' },
+  caneRange: { label: '부메랑 거리·크기', baseCost: 80, growth: 1.6, maxLevel: 5, weapon: 'cane' },
+  caneRate: { label: '부메랑 연사', baseCost: 70, growth: 1.6, maxLevel: 5, weapon: 'cane' },
+  caneCount: { label: '부메랑 개수', baseCost: 300, growth: 2.5, maxLevel: 2, weapon: 'cane' },
+  ornRange: { label: '장식볼 폭발 범위', baseCost: 90, growth: 1.6, maxLevel: 5, weapon: 'ornament' },
+  ornRate: { label: '장식볼 연사', baseCost: 80, growth: 1.6, maxLevel: 5, weapon: 'ornament' },
+  ornShards: { label: '장식볼 파편 수', baseCost: 280, growth: 2.2, maxLevel: 3, weapon: 'ornament' },
+  moveSpeed: { label: '루돌프 이동 속도', baseCost: 40, growth: 1.6, maxLevel: 5, weapon: null },
+  gearYield: { label: '톱니 획득량', baseCost: 80, growth: 1.7, maxLevel: 5, weapon: null },
 };
 
 export const BASE = {

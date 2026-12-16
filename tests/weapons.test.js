@@ -55,7 +55,7 @@ describe('unlock and stats', () => {
     expect(s2.laserLength).toBe(16);
     expect(s2.laserHalfWidth).toBeCloseTo(0.59);
     expect(s2.ornShards).toBe(12);
-    expect(upgradeCost('laserCount', 0)).toBe(450);
+    expect(upgradeCost('laserCount', 0)).toBe(300);
   });
 });
 
