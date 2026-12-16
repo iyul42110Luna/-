@@ -102,20 +102,28 @@ export function createImpactDamage(meshes) {
     slot.driveParts?.(set);
   }
   function set(slot, hp, maxHp, animate = false) {
-    const previous = slot.wear;
-    slot.wear = maxHp ? (maxHp-hp)/(maxHp-1) : 0;
+    const previous = slot.wear ?? 0;
+    const target = maxHp > 1 ? (maxHp-hp)/(maxHp-1) : 0;
     active.delete(slot);
     if (animate) {
+      slot.start = previous;
+      slot.target = target;
       slot.elapsed = 0;
       active.add(slot);
+      return;
     }
-    slot.kick = animate ? 1 : 0;
-    if (previous || slot.wear) write(slot, slot.kick);
+    slot.wear = target;
+    slot.kick = 0;
+    if (previous || target) write(slot, 0);
   }
   function update(dt) {
     for (const slot of active) {
       const t = slot.elapsed += dt;
-      slot.kick = t >= .46 ? 0 : Math.exp(-9*t)*Math.cos(34*t);
+      // Compress for 65 ms, then rebound around the new permanent crease.
+      const phase = Math.min(1, t / .065);
+      slot.wear = T.MathUtils.lerp(slot.start, slot.target, phase * (2 - phase));
+      const rebound = Math.max(0, t - .065);
+      slot.kick = t >= .46 ? 0 : phase * Math.exp(-10*rebound)*Math.cos(34*rebound);
       write(slot, slot.kick);
       if (t >= .46) active.delete(slot);
     }

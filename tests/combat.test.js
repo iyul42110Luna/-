@@ -55,6 +55,10 @@ test('one hit dents only its target, sheds chips and settles without healing', (
   expect(first).toBeGreaterThan(0);
   game.hitMachine(def.id, touched);
   expect(game.debris.items.length).toBe(first);
+  models.updateArms(.03);
+  expect(wear.getX(0)).toBeGreaterThan(0);
+  expect(wear.getX(0)).toBeLessThan(1/3);
+  models.updateArms(.035);
   expect(wear.getX(0)).toBeCloseTo(1/3);
   expect(wear.getY(0)).toBe(1);
   expect(wear.getX(1)).toBe(0);
@@ -63,6 +67,7 @@ test('one hit dents only its target, sheds chips and settles without healing', (
   expect(wear.getX(0)).toBeCloseTo(1/3);
   game.hitMachine(def.id);
   expect(game.debris.items.length).toBeGreaterThan(first*2);
+  models.updateArms(.1);
   expect(wear.getX(0)).toBeCloseTo(2/3);
   models.hide(def.id);
   models.show(def, 2, 4);

@@ -29,6 +29,7 @@ test.each(FACTORY.zones)('$key conveyor supports Rudolph until destroyed and cou
   expect(game.progress.gears).toBe(progress.gears);
   const partialDebris = game.debris.items.length;
   expect(partialDebris).toBeGreaterThan(0);
+  expect(game.debris.items.every(p => p.scale < 1)).toBe(true);
   expect(game.blastAt(x, z, 0.9)).toBe(1);
   expect(game.debris.items.length).toBeGreaterThan(partialDebris);
   expect(cross()).toBeLessThan(z - 1);

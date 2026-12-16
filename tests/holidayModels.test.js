@@ -75,6 +75,19 @@ test('reviewed designs render together, have finite poses and stay hidden after 
   rail.getMatrixAt(0,matrix);a.copy(rail.geometry.boundingBox).applyMatrix4(matrix);
   rail.getMatrixAt(1,matrix);b.copy(rail.geometry.boundingBox).applyMatrix4(matrix);
   expect(a.max.x).toBeCloseTo(b.min.x,4);
+  const belt = defs.find(d => d.kind === 'conveyor');
+  models.hit({ def: belt, hp: 1, maxHp: 2 });
+  models.updateArms(.12);
+  for (const mesh of [rail, models.drive.treads, models.drive.wheels]) {
+    const damage = mesh.geometry.attributes.damageState;
+    expect(damage.getX(0)).toBe(1);
+    expect(damage.getX(mesh === models.drive.treads ? belt.nx + 1 : 1)).toBe(0);
+  }
+  const guard = defs.find(d => d.kind === 'guard');
+  models.show(guard, 1, 3);
+  models.move(guard.id, guard.x + 2, guard.z);
+  const body = designs.find(m => m.userData.design === 'guard');
+  expect(Math.abs(body.geometry.attributes.damageAnchor.getX(0))).toBeCloseTo(guard.x + 2);
   defs.forEach(d=>models.hide(d.id));
   models.updateArms(.2);
   for(const m of designs)expect(m.instanceMatrix.array.every((v,i)=>i%16===15||v===0),m.userData.design).toBe(true);
