@@ -26,7 +26,7 @@ test('mirrored equipment keeps its world anchor and reflects animated parts abou
     expect(mirrored.length).toBeGreaterThan(0);
     expect(mirrored).toHaveLength(normal.length);
     for (const mesh of mirrored) {
-      const original = normal.find(m => m.geometry === mesh.geometry);
+      const original = normal.find(m => m.geometry.attributes.position === mesh.geometry.attributes.position);
       const point = new Vector3(.33, .7, .12);
       const a = point.clone().applyMatrix4(transform(original));
       const b = point.applyMatrix4(transform(mesh));

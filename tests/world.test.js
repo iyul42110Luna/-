@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'vitest';
 import { FACTORY } from '../src/world/factory.js';
 import {
-  machineBlocks, createWorldState, destroyMachine, zoneRatio, zoneIndexAt, updateUnlocks,
+  machineBlocks, footprint, createWorldState, destroyMachine, zoneRatio, zoneIndexAt, updateUnlocks,
   machinesInRadius, obstacles, resolveMove, setUnlocked, isHittable, guardSlowsAt, GUARD_RADIUS, updateGuards,
 } from '../src/world/zoneState.js';
 
@@ -197,7 +197,15 @@ describe('real FACTORY', () => {
     expect(def.z).toBeGreaterThan(home.z + 1);
 
     const player = { x: 107.5, z: -5.7 };
-    advance(player, 420);
+    const pile = footprint(s.machines.get('freezer-2').def);
+    for (let i = 0; i < 420; i++) {
+      advance(player, 1);
+      const guard = footprint(def);
+      const separated = guard.maxX <= pile.minX || guard.minX >= pile.maxX ||
+        guard.maxZ <= pile.minZ || guard.minZ >= pile.maxZ;
+      expect(separated, `guard overlaps the gift pile on frame ${i}`).toBe(true);
+    }
+    expect(Math.hypot(def.x - player.x, def.z - player.z)).toBeLessThan(GUARD_RADIUS);
     expect(guardSlowsAt(s, player.x, player.z)).toBe(true);
     expect(machinesInRadius(s, def.x, def.z, 0)).toContain(def.id);
     expect(machinesInRadius(s, home.x, home.z, 0)).not.toContain(def.id);

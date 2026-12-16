@@ -91,9 +91,9 @@ export function createGame({ container, progress, onProgress = () => {}, onModeE
     game.gateParts.clear();
     game.state = createWorldState(factory, unlocked, destroyedIds, remainingHp);
     models.clearParcels();
-    for (const { def, alive } of game.state.machines.values()) {
+    for (const { def, alive, hp, maxHp } of game.state.machines.values()) {
       guardRings.get(def.id)?.position.set(def.x, 0.03, def.z);
-      if (alive) models.show(def);
+      if (alive) models.show(def, hp, maxHp);
       else models.hide(def.id);
       if (!alive) continue;
       game.machineParts.set(def.id, machineBlocks(def));
@@ -131,6 +131,7 @@ export function createGame({ container, progress, onProgress = () => {}, onModeE
     game.resetCombat?.();
   };
   game.hideMachineModel = models.hide;
+  game.damageMachineModel = models.hit;
   game.hideGateModel = (i) => world.setGateClosed(i, false);
   game.currentZone = () => factory.zones[zoneIndexAt(game.state, rudolph.group.position.x)];
   game.setUnlocked = (n) => setUnlocked(game.state, n);

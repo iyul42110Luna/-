@@ -59,6 +59,11 @@ export function createBeltDrive(scene, sections) {
 
   return {
     treads, wheels, setDistance,
+    forSection(id, visit) {
+      const { first, index, def } = slots.get(id);
+      for (let i = 0; i <= def.nx; i++) visit(treads, first + i);
+      visit(wheels, index);
+    },
     distance(id) { return slots.get(id)?.distance ?? 0; },
     show(id) {
       const slot = slots.get(id);

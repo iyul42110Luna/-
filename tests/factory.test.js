@@ -78,8 +78,11 @@ describe('FACTORY placement', () => {
 
   test('objects are at least 1.0 apart except adjoining conveyor sections', () => {
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
-      if (all[i].kind === 'conveyor' && all[j].kind === 'conveyor') continue;
-      expect(rectGap(rect(all[i]), rect(all[j]))).toBeGreaterThanOrEqual(1.0);
+      const a = all[i], b = all[j];
+      const gap = rectGap(rect(a), rect(b));
+      const beltSeam = a.kind === 'conveyor' && b.kind === 'conveyor' && a.z === b.z && Math.abs(gap) < 1e-9;
+      if (beltSeam) continue;
+      expect(gap, `${a.id} / ${b.id}`).toBeGreaterThanOrEqual(1.0);
     }
   });
 

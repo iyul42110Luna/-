@@ -1,6 +1,7 @@
 import { holidayBatches, contactShadows, facingGroups, facingMesh } from './holidayBatches.js';
 import { createTransfer } from './giftTransfer.js';
 import { createBeltDrive } from './beltDrive.js';
+import { createImpactDamage } from './impactDamage.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -376,6 +377,8 @@ export function createMachineModels(scene, defs) {
 
   function place(slot, x, z) {
     const { def } = slot;
+    slot.x = x;
+    slot.z = z;
     shadows.place(def,x,z);
     // The batch reflection must not move the object's world-space anchor.
     m4.makeScale(def.nx * 0.5, def.ny * 0.5, def.nz * 0.5);
@@ -392,6 +395,10 @@ export function createMachineModels(scene, defs) {
   const conveyors = byModel.get('conveyor');
   const drive = conveyors && createBeltDrive(scene, conveyors);
   if (drive) meshes.push(drive.treads, drive.wheels);
+  const damage = createImpactDamage(meshes);
+  for (const def of conveyors ?? []) {
+    slots.get(def.id).driveParts = visit => drive.forSection(def.id, visit);
+  }
   const transfers = new Map();
   for (const slot of slots.values()) {
     if (slot.def.kind === 'robotArm') transfers.set(slot.def.id, createTransfer(scene, slot, drive));
@@ -399,6 +406,7 @@ export function createMachineModels(scene, defs) {
   let time = 0;
   function updateArms(dt, machines) {
     if (dt > 0) {
+      damage.update(dt);
       time += dt;
       for (const animate of animations) animate(time);
     }
@@ -412,19 +420,29 @@ export function createMachineModels(scene, defs) {
   return {
     meshes, updateArms, drive,
     clearParcels() { for (const transfer of transfers.values()) transfer.clear(); },
-    show(def) {
+    hit({ def, hp, maxHp }) {
+      damage.set(slots.get(def.id), hp, maxHp, true);
+    },
+    show(def, hp, maxHp) {
       const slot = slots.get(def.id);
-      if (slot) place(slot, def.x, def.z);
+      if (slot) {
+        place(slot, def.x, def.z);
+        damage.set(slot, hp, maxHp);
+      }
       drive?.show(def.id);
       transfers.get(def.id)?.reset();
     },
     move(id, x, z) {
       const slot = slots.get(id);
-      if (slot) place(slot, x, z);
+      if (slot) {
+        place(slot, x, z);
+        damage.move(slot);
+      }
     },
     hide(id) {
       const slot = slots.get(id);
       if (!slot) return;
+      damage.set(slot);
       slot.visible = false;
       shadows.hide(id);
       transfers.get(id)?.hide();

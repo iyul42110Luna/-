@@ -40,6 +40,38 @@ function fakeGame(unlocked = 1) {
   return { game, events, toasts, saves, scene, fx };
 }
 
+test('one hit dents only its target, sheds chips and settles without healing', () => {
+  const { game, scene } = fakeGame();
+  const def = FACTORY.zones[0].objects.find(d => d.model === 'wrapPress');
+  const twin = { ...def, id: 'twin', x: def.x + 5 };
+  const models = createMachineModels(scene, [def, twin]);
+  models.show(def);
+  models.show(twin);
+  game.damageMachineModel = models.hit;
+  const wear = models.meshes[0].geometry.attributes.damageState;
+  const touched = new Set();
+  game.hitMachine(def.id, touched);
+  const first = game.debris.items.length;
+  expect(first).toBeGreaterThan(0);
+  game.hitMachine(def.id, touched);
+  expect(game.debris.items.length).toBe(first);
+  expect(wear.getX(0)).toBeCloseTo(1/3);
+  expect(wear.getY(0)).toBe(1);
+  expect(wear.getX(1)).toBe(0);
+  models.updateArms(.5);
+  expect(wear.getY(0)).toBe(0);
+  expect(wear.getX(0)).toBeCloseTo(1/3);
+  game.hitMachine(def.id);
+  expect(game.debris.items.length).toBeGreaterThan(first*2);
+  expect(wear.getX(0)).toBeCloseTo(2/3);
+  models.hide(def.id);
+  models.show(def, 2, 4);
+  expect(wear.getX(0)).toBeCloseTo(2/3);
+  expect(wear.getY(0)).toBe(0);
+  models.show(def);
+  expect(wear.getX(0)).toBe(0);
+});
+
 test('only rewarded live breaks earn combo gears and trigger sounds', () => {
   const { game } = fakeGame();
   game.controlsEnabled = true;

@@ -98,7 +98,7 @@ export function attachCombat(game, effects, hud) {
 
   function burstParts(parts, center, style) {
     const pieces = parts.map((part, i) => {
-      const look = style?.pieces[i % style.pieces.length];
+      const look = style?.pieces?.[i % style.pieces.length];
       const shape = part.shape ?? look?.shape ?? DEFAULT_SHAPES[i % DEFAULT_SHAPES.length];
       const piece = { ...part, ...look, shape, glow: look?.glow ?? (look?.color === undefined && part.glow) };
       return { ...piece, handle: blocks.add(piece) };
@@ -158,6 +158,18 @@ export function attachCombat(game, effects, hud) {
     if (m.hp === 1) return burstMachine(id);
     m.hp--;
     const d = m.def;
+    game.damageMachineModel?.(m);
+    const wear = (m.maxHp - m.hp) / (m.maxHp - 1);
+    const chips = Array.from({ length: 2 + Math.floor(5 * wear) }, (_, i) => {
+      const angle = i * 2.4 + m.hp;
+      return {
+        x: d.x + Math.cos(angle) * d.nx * .17, z: d.z + Math.sin(angle) * d.nz * .17,
+        y: d.ny * (.36 - .11 * wear), color: i % 2 ? 0xd9bc7b : d.accent ?? 0x596572,
+        shape: i % 3 === 0 ? 'bolt' : 'sheet', scale: .28 + wear * .27,
+      };
+    });
+    burstParts(chips, { x: d.x, y: d.ny * .24, z: d.z },
+      { motion: { spread: .48, lift: .55, spin: 1.4 } });
     effects.explode({ x: d.x, y: d.ny * 0.42, z: d.z }, 0.22);
     game.onDamage?.(m);
     game.revolt?.keepCombo?.(d.zone);
