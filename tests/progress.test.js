@@ -5,22 +5,22 @@ import {
 
 describe('upgradeCost', () => {
   test('grows geometrically and is infinite at max level', () => {
-    expect(upgradeCost('bombRange', 0)).toBe(30);
-    expect(upgradeCost('bombRange', 1)).toBe(48);
+    expect(upgradeCost('bombRange', 0)).toBe(90);
+    expect(upgradeCost('bombRange', 1)).toBe(144);
     expect(upgradeCost('bombRange', 5)).toBe(Infinity);
-    expect(upgradeCost('bombCount', 1)).toBe(300);
+    expect(upgradeCost('bombCount', 1)).toBe(900);
   });
 });
 
 describe('buyUpgrade', () => {
   test('spends gears and raises the level', () => {
-    const p = buyUpgrade({ ...createInitialProgress(), gears: 50 }, 'bombRange');
-    expect(p.gears).toBe(20);
+    const p = buyUpgrade({ ...createInitialProgress(), gears: 150 }, 'bombRange');
+    expect(p.gears).toBe(60);
     expect(p.upgrades.bombRange).toBe(1);
   });
 
   test('does nothing when gears are short', () => {
-    const p = buyUpgrade({ ...createInitialProgress(), gears: 50 }, 'bombRange');
+    const p = buyUpgrade({ ...createInitialProgress(), gears: 150 }, 'bombRange'); // 60 left < 144
     expect(buyUpgrade(p, 'bombRange')).toEqual(p);
   });
 
@@ -44,8 +44,8 @@ describe('deriveStats', () => {
       ...createInitialProgress(),
       upgrades: { bombRange: 2, bombRate: 2, bombCount: 2, moveSpeed: 2, gearYield: 2 },
     });
-    expect(s.bombRadius).toBeCloseTo(2.7);
-    expect(s.bombCooldown).toBeCloseTo(0.512);
+    expect(s.bombRadius).toBeCloseTo(1.9);
+    expect(s.bombCooldown).toBeCloseTo(0.832);
     expect(s.bombCount).toBe(3);
     expect(s.moveSpeed).toBeCloseTo(7.8);
     expect(s.gearMult).toBeCloseTo(1.5);
