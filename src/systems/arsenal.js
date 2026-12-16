@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { createWeaponState, tryFire, bombTargets, bombArc, BOMB_FLIGHT_TIME } from '../weapons/giftBomb.js';
+import { createWeaponState, tryFire, bombBounds, bombLandings, bombArc, BOMB_FLIGHT_TIME, GIFT_SIZE } from '../weapons/giftBomb.js';
 import { beamEnds } from '../weapons/laser.js';
 import { caneSides, canePath } from '../weapons/cane.js';
-import { shardTargets } from '../weapons/ornament.js';
+import { ornamentBounds, shardTargets, ORNAMENT_BAND_SIZE, SHARD_RADIUS } from '../weapons/ornament.js';
+import { clampToBounds, insetBounds, stopAtBoundary } from '../weapons/bounds.js';
 import { WEAPONS, weaponById } from '../weapons/catalog.js';
 import { isUnlocked } from '../state/progress.js';
 import { BASE } from '../config.js';
@@ -12,14 +13,17 @@ import { lookFor } from '../weapons/looks.js';
 import { currentWeapon } from '../weapons/evolution.js';
 
 
-const GIFT = 0.55;
+const CANE_CELL = 0.16;
+const CANE_HEIGHT = 1.0;
+// Four cells across and seven cells long, lying flat while it spins.
+const CANE_RADIUS = CANE_CELL * Math.hypot(2, 3.5);
 
 /** A gift bomb dressed for its enhancement tier; geometry and materials come from the shared caches. */
 function makeTierGift(scene, look) {
   const g = new THREE.Group();
-  box(g, GIFT, GIFT, GIFT, look.box, 0, 0, 0, look.boxGlow);
-  box(g, GIFT * 1.02, GIFT * 1.02, GIFT * 0.18, look.ribbon, 0, 0, 0, look.ribbonGlow);
-  box(g, GIFT * 0.18, GIFT * 1.02, GIFT * 1.02, look.ribbon, 0, 0, 0, look.ribbonGlow);
+  box(g, GIFT_SIZE, GIFT_SIZE, GIFT_SIZE, look.box, 0, 0, 0, look.boxGlow);
+  box(g, GIFT_SIZE * 1.02, GIFT_SIZE * 1.02, GIFT_SIZE * 0.18, look.ribbon, 0, 0, 0, look.ribbonGlow);
+  box(g, GIFT_SIZE * 0.18, GIFT_SIZE * 1.02, GIFT_SIZE * 1.02, look.ribbon, 0, 0, 0, look.ribbonGlow);
   g.scale.setScalar(look.scale);
   scene.add(g);
   return g;
@@ -31,10 +35,14 @@ function bombRuntime(game) {
   return {
     cooldown: (s) => s.bombCooldown,
     fire(origin, aim, start) {
-      for (const t of bombTargets(origin, aim, game.stats.bombCount)) {
-        const mesh = makeTierGift(game.scene, lookFor(game.progress, 'bomb'));
-        mesh.position.set(start.x, start.y, start.z);
-        flights.push({ mesh, start, end: { x: t.x, y: 0.3, z: t.z }, t: 0 });
+      const look = lookFor(game.progress, 'bomb');
+      const bounds = bombBounds(game.factory.bounds, look.scale);
+      const launch = { ...clampToBounds(start, bounds), y: start.y };
+      const touched = new Set();
+      for (const t of bombLandings(origin, aim, game.stats.bombCount, bounds)) {
+        const mesh = makeTierGift(game.scene, look);
+        mesh.position.set(launch.x, launch.y, launch.z);
+        flights.push({ mesh, touched, start: launch, end: { x: t.x, y: 0.3, z: t.z }, t: 0 });
       }
     },
     update(dt) {
@@ -48,7 +56,7 @@ function bombRuntime(game) {
         if (f.t >= 1) {
           flights.splice(i, 1);
           game.scene.remove(f.mesh);
-          const kills = game.blastAt(f.end.x, f.end.z, game.stats.bombRadius);
+          const kills = game.blastAt(f.end.x, f.end.z, game.stats.bombRadius, f.touched);
           game.onShot?.({ weapon: 'bomb', kills });
         }
       }
@@ -68,15 +76,15 @@ function assets() {
   const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, ...extra });
   shared = {
     beamGeo: new THREE.BoxGeometry(1, 1, 1),
-    caneGeo: new THREE.BoxGeometry(0.16, 0.16, 0.16),
+    caneGeo: new THREE.BoxGeometry(CANE_CELL, CANE_CELL, CANE_CELL),
     caneMats: [std(0xd32f2f), std(0xf5f5f5)],
     ballGeo: new THREE.SphereGeometry(0.3, 14, 10),
     ballMat: std(0xc62828, { roughness: 0.3 }),
-    bandGeo: new THREE.BoxGeometry(0.62, 0.1, 0.62),
+    bandGeo: new THREE.BoxGeometry(ORNAMENT_BAND_SIZE, 0.1, ORNAMENT_BAND_SIZE),
     bandMat: std(0xffd54f),
     capGeo: new THREE.BoxGeometry(0.16, 0.12, 0.16),
     capMat: std(0xb0bec5),
-    shardGeo: new THREE.SphereGeometry(0.11, 8, 6),
+    shardGeo: new THREE.SphereGeometry(SHARD_RADIUS, 8, 6),
     shardMats: [0xc62828, 0x2e7d32, 0xffd54f].map((c) => std(c, { emissive: c, emissiveIntensity: 0.6 })),
     // enhancement-tier variants: a handful, made once
     goldMat: std(0xffb300, { roughness: 0.35, metalness: 0.3 }),
@@ -97,16 +105,33 @@ function laserRuntime(game) {
     cooldown: (s) => s.laserCooldown,
     fire(origin, aim, start) {
       const s = game.stats;
+      const look = lookFor(game.progress, 'laser');
+      const fullWidth = s.laserHalfWidth * Math.sqrt(look.scale);
+      const map = game.factory.bounds;
+      beamMat.color.setHex(look.color); // the one shared beam material, recoloured per shot
       let kills = 0;
-      for (const { a, b } of beamEnds(origin, aim, s.laserLength, s.laserCount, BASE.laserSpreadDeg)) {
-        for (const id of machinesOnSegment(game.state, a, b, s.laserHalfWidth)) if (game.burstMachine(id)) kills++;
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const look = lookFor(game.progress, 'laser');
-        beamMat.color.setHex(look.color); // the one shared beam material, recoloured per shot
+      const touched = new Set();
+      for (const { a: from, b: to } of beamEnds(origin, aim, s.laserLength, s.laserCount, BASE.laserSpreadDeg)) {
+        const dx = to.x - from.x;
+        const dz = to.z - from.z;
+        const length = Math.hypot(dx, dz);
+        // Narrow the beam next to a corner so it still starts at Rudolph and has room to reach the edge.
+        const a = clampToBounds(from, map);
+        const crossX = Math.abs(dz) / length;
+        const crossZ = Math.abs(dx) / length;
+        const roomX = Math.min(a.x - map.minX, map.maxX - a.x);
+        const roomZ = Math.min(a.z - map.minZ, map.maxZ - a.z);
+        const width = Math.min(fullWidth,
+          crossX > 1e-9 ? roomX * 0.8 / crossX : Infinity,
+          crossZ > 1e-9 ? roomZ * 0.8 / crossZ : Infinity);
+        const bounds = insetBounds(map, width * crossX, width * crossZ);
+        const b = stopAtBoundary(a, { x: a.x + dx, z: a.z + dz }, bounds);
+        const beamLength = Math.hypot(b.x - a.x, b.z - a.z);
+        if (beamLength < 1e-9) continue;
+        for (const id of machinesOnSegment(game.state, a, b, Math.min(width, s.laserHalfWidth))) if (game.hitMachine(id, touched)) kills++;
         const mesh = new THREE.Mesh(assets().beamGeo, beamMat);
         mesh.position.set((a.x + b.x) / 2, start.y, (a.z + b.z) / 2);
-        mesh.scale.set(Math.hypot(dx, dz), 0.18 * look.scale, s.laserHalfWidth * 2 * Math.sqrt(look.scale));
+        mesh.scale.set(beamLength, 0.18 * look.scale, width * 2);
         mesh.rotation.y = -Math.atan2(dz, dx);
         game.scene.add(mesh);
         beams.push({ mesh, life: BEAM_LIFE });
@@ -132,8 +157,6 @@ function laserRuntime(game) {
   };
 }
 
-const CANE_HEIGHT = 1.0;
-
 /** Cached material for a tier colour (bounded: one per colour/glow pair in LOOKS). */
 function tierMat(color, glow = 0) {
   const a = assets();
@@ -156,7 +179,7 @@ function makeCane(scene, look = { scale: 1, goldTip: false, glow: 0 }) {
   cells.forEach(([i, j], n) => {
     const tip = n >= 6 && look.goldTip;
     const m = new THREE.Mesh(geo, tip ? a.goldMat : mats[n % 2]);
-    m.position.set(i * 0.16 + 0.24, j * 0.16 - 0.48, 0);
+    m.position.set((i + 1.5) * CANE_CELL, (j - 3) * CANE_CELL, 0);
     g.add(m);
   });
   g.rotation.x = Math.PI / 2; // lie flat, then spin around y via the parent
@@ -174,24 +197,28 @@ function caneRuntime(game) {
     cooldown: (s) => s.caneCooldown,
     fire(origin, aim) {
       const s = game.stats;
+      const look = lookFor(game.progress, 'cane');
+      const bounds = insetBounds(game.factory.bounds, CANE_RADIUS * look.scale);
       let dx = aim.x - origin.x;
       let dz = aim.z - origin.z;
       const len = Math.hypot(dx, dz);
       if (len < 1e-9) { dx = 1; dz = 0; } else { dx /= len; dz /= len; }
+      const touched = new Set();
       for (const side of caneSides(s.caneCount)) {
-        const mesh = makeCane(game.scene, lookFor(game.progress, 'cane'));
-        mesh.position.set(origin.x, CANE_HEIGHT, origin.z);
-        flights.push({ mesh, origin: { ...origin }, dir: { x: dx, z: dz }, dist: s.caneDist, side, u: 0, kills: 0 });
+        const mesh = makeCane(game.scene, look);
+        const launch = clampToBounds(origin, bounds);
+        mesh.position.set(launch.x, CANE_HEIGHT, launch.z);
+        flights.push({ mesh, touched, origin: launch, bounds, dir: { x: dx, z: dz }, dist: s.caneDist, side, u: 0, kills: 0 });
       }
     },
     update(dt) {
       for (let i = flights.length - 1; i >= 0; i--) {
         const f = flights[i];
         f.u = Math.min(f.u + dt / BASE.caneFlightTime, 1);
-        const p = canePath(f.origin, f.dir, f.dist, f.side, f.u);
+        const p = clampToBounds(canePath(f.origin, f.dir, f.dist, f.side, f.u), f.bounds);
         f.mesh.position.set(p.x, CANE_HEIGHT, p.z);
         f.mesh.rotation.y += dt * 12;
-        for (const id of machinesInRadius(game.state, p.x, p.z, game.stats.caneHitRadius)) if (game.burstMachine(id)) f.kills++;
+        for (const id of machinesInRadius(game.state, p.x, p.z, game.stats.caneHitRadius)) if (game.hitMachine(id, f.touched)) f.kills++;
         if (f.u >= 1) {
           flights.splice(i, 1);
           game.scene.remove(f.mesh);
@@ -232,13 +259,18 @@ function makeShard(scene, n) {
 function ornamentRuntime(game) {
   const balls = [];
   const shards = [];
+  const shardBounds = insetBounds(game.factory.bounds, SHARD_RADIUS);
   const drop = (m) => game.scene.remove(m);
   return {
     cooldown: (s) => s.ornCooldown,
     fire(origin, aim, start) {
-      const mesh = makeOrnament(game.scene, lookFor(game.progress, 'ornament'));
-      mesh.position.set(start.x, start.y, start.z);
-      balls.push({ mesh, start, end: { x: aim.x, y: 0.3, z: aim.z }, t: 0 });
+      const look = lookFor(game.progress, 'ornament');
+      const bounds = ornamentBounds(game.factory.bounds, look.scale);
+      const launch = { ...clampToBounds(start, bounds), y: start.y };
+      const end = { ...clampToBounds(aim, bounds), y: 0.3 };
+      const mesh = makeOrnament(game.scene, look);
+      mesh.position.set(launch.x, launch.y, launch.z);
+      balls.push({ mesh, start: launch, end, t: 0 });
     },
     update(dt) {
       for (let i = balls.length - 1; i >= 0; i--) {
@@ -252,11 +284,13 @@ function ornamentRuntime(game) {
           game.scene.remove(b.mesh);
           const { x, z } = b.end;
           // one tally per ornament: its own blast plus every shard; reported when the last shard lands
-          const tally = { kills: game.blastAt(x, z, game.stats.ornRadius), left: 0 };
-          shardTargets({ x, z }, game.stats.ornShards, BASE.ornShardDist).forEach((to, n) => {
+          const touched = new Set();
+          const tally = { kills: game.blastAt(x, z, game.stats.ornRadius, touched), left: 0, touched };
+          const from = { x, z };
+          shardTargets(from, game.stats.ornShards, BASE.ornShardDist).forEach((target, n) => {
             const mesh = makeShard(game.scene, n);
             mesh.position.set(x, 0.3, z);
-            shards.push({ mesh, from: { x, z }, to, k: 0, tally });
+            shards.push({ mesh, from, to: stopAtBoundary(from, target, shardBounds), k: 0, tally });
             tally.left++;
           });
           if (tally.left === 0) game.onShot?.({ weapon: 'ornament', kills: tally.kills });
@@ -273,7 +307,7 @@ function ornamentRuntime(game) {
         if (s.k >= 1) {
           shards.splice(i, 1);
           drop(s.mesh);
-          s.tally.kills += game.blastAt(s.to.x, s.to.z, BASE.ornShardRadius);
+          s.tally.kills += game.blastAt(s.to.x, s.to.z, BASE.ornShardRadius, s.tally.touched);
           if (--s.tally.left === 0) game.onShot?.({ weapon: 'ornament', kills: s.tally.kills });
         }
       }

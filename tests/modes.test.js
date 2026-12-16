@@ -37,8 +37,9 @@ describe('pause', () => {
     expect(nextMode('paused', 'toTitle')).toBe('title');
   });
 
-  test('Esc is ignored in the shop, title, intro and ending', () => {
-    for (const m of ['shop', 'title', 'intro', 'ending', 'ended']) expect(nextMode(m, 'pause')).toBe(m);
+  test('Esc closes the shop and is ignored outside the game and its menus', () => {
+    expect(nextMode('shop', 'pause')).toBe('playing');
+    for (const m of ['title', 'intro', 'ending', 'ended']) expect(nextMode(m, 'pause')).toBe(m);
   });
 
   test('the shop cannot open while paused', () => {

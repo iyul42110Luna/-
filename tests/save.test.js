@@ -30,6 +30,13 @@ describe('save round trip', () => {
     clearSave(st);
     expect(hasSave(st)).toBe(false);
   });
+
+  test('keeps destroyed structure IDs and ignores malformed entries', () => {
+    const st = memStorage();
+    const p = { ...createInitialProgress(), destroyedIds: ['packing-6', 'packing-6', 6, null] };
+    saveProgress(p, st);
+    expect(loadProgress(st).destroyedIds).toEqual(['packing-6']);
+  });
 });
 
 describe('broken or blocked storage falls back to defaults', () => {
@@ -37,6 +44,7 @@ describe('broken or blocked storage falls back to defaults', () => {
     const st = memStorage();
     st.setItem(SAVE_KEY, '{not json');
     expect(loadProgress(st)).toEqual(createInitialProgress());
+    expect(hasSave(st)).toBe(false);
   });
 
   test('storage that throws on every call', () => {

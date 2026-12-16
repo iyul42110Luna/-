@@ -1,5 +1,6 @@
 import { drawIcon } from './icons.js';
 import { ACHIEVEMENTS } from '../systems/achievements.js';
+import { prepareMenu } from './menuFocus.js';
 
 const onOff = (v) => (v ? '켜짐' : '꺼짐');
 
@@ -11,24 +12,42 @@ function btn(text, cls, onClick) {
   return b;
 }
 
-/**
- * Esc pause menu: resume, achievement list, screen shake, low-spec mode, back to title.
- * The volume setting is stored but has no control until the game has sound.
- */
-export function createPauseMenu(root, { getSettings, getAchievements, onResume, onToggleShake, onToggleLowSpec, onToTitle }) {
+export function createPauseMenu(root, { getSettings, getAchievements, onResume, onVolume, onSfxVolume, onToggleShake, onToggleLowSpec, onToTitle }) {
   const overlay = document.createElement('div');
   overlay.className = 'overlay';
   overlay.style.display = 'none';
   const panel = document.createElement('div');
   panel.className = 'panel pause-panel';
+  prepareMenu(panel, 'pause-heading');
   overlay.appendChild(panel);
   root.appendChild(overlay);
   let view = 'menu';
 
   function heading(icon, text) {
     const h = document.createElement('h2');
+    h.id = 'pause-heading';
     h.append(drawIcon(icon, 30), text);
     return h;
+  }
+
+  function volumeControl(label, value, change) {
+    const volume = document.createElement('label');
+    volume.className = 'music-volume';
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = '0';
+    slider.max = '100';
+    slider.step = '5';
+    slider.value = String(Math.round(value * 100));
+    const percent = document.createElement('span');
+    const refresh = () => { percent.textContent = slider.value === '0' ? '꺼짐' : slider.value + '%'; };
+    refresh();
+    slider.addEventListener('input', () => {
+      refresh();
+      change(Number(slider.value) / 100);
+    });
+    volume.append(label, slider, percent);
+    return volume;
   }
 
   function renderMenu() {
@@ -37,7 +56,9 @@ export function createPauseMenu(root, { getSettings, getAchievements, onResume, 
     list.className = 'pause-buttons';
     list.append(
       btn('계속하기', '', () => onResume()),
-      btn('도전 과제', '', () => { view = 'achievements'; render(); }),
+      btn('도전 과제', '', () => { view = 'achievements'; renderView(); }),
+      volumeControl('배경음악', s.volume, onVolume),
+      volumeControl('효과음', s.sfxVolume, onSfxVolume),
       btn(`화면 흔들림: ${onOff(s.shake)}`, 'ghost', () => onToggleShake()),
       btn(`저사양 모드: ${onOff(s.lowSpec)}`, 'ghost', () => onToggleLowSpec()),
       btn('처음으로', 'red', () => onToTitle()),
@@ -79,17 +100,26 @@ export function createPauseMenu(root, { getSettings, getAchievements, onResume, 
     }
     const foot = document.createElement('div');
     foot.className = 'foot';
-    foot.appendChild(btn('돌아가기', '', () => { view = 'menu'; render(); }));
+    foot.appendChild(btn('돌아가기', '', () => { view = 'menu'; renderView(); }));
     panel.replaceChildren(heading('trophy', '도전 과제'), sub, list, foot);
   }
 
   function render() {
+    const controls = [...panel.querySelectorAll('button, input')];
+    const oldFocus = controls.indexOf(document.activeElement);
     if (view === 'achievements') renderAchievements();
     else renderMenu();
+    if (oldFocus >= 0) panel.querySelectorAll('button, input')[oldFocus]?.focus({ preventScroll: true });
+  }
+
+  function renderView() {
+    render();
+    panel.scrollTop = 0;
+    panel.focus({ preventScroll: true });
   }
 
   return {
-    open() { view = 'menu'; render(); overlay.style.display = ''; },
+    open() { view = 'menu'; overlay.style.display = ''; renderView(); },
     close() { overlay.style.display = 'none'; },
     render,
   };

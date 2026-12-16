@@ -2,7 +2,7 @@ import { drawIcon } from './icons.js';
 import { ENDING_TEXT } from '../ending/timeline.js';
 
 const INTRO_LINE = '올해도 썰매만 끌라고? 이번엔 내 차례다.';
-const CONTROLS = 'WASD 이동 · 마우스 조준 · 클릭 발사 · E 상점 · Esc 일시정지';
+const CONTROLS = 'WASD 이동 · 마우스 조준 · 클릭 발사 · Q 탐색 · Space 폭주 · E 상점 · Esc 일시정지';
 const INTRO_MS = 3500;
 const NEW_GAME_CONFIRM = '저장된 진행을 지우고 처음부터 할까요?';
 
@@ -53,18 +53,19 @@ export function createScreens(root, handlers) {
     const q = document.createElement('p');
     q.textContent = NEW_GAME_CONFIRM;
     const yes = button('처음부터', 'red', () => handlers.onNew());
-    const no = button('취소', '', () => { ask.hidden = true; btns.hidden = false; });
+    const no = button('취소', '', () => { ask.hidden = true; btns.hidden = false; start.focus(); });
     const row = document.createElement('div');
     row.className = 'title-buttons';
     row.append(yes, no);
     ask.append(q, row);
-    function askNew() { btns.hidden = true; ask.hidden = false; }
+    function askNew() { btns.hidden = true; ask.hidden = false; no.focus(); }
     const keys = document.createElement('p');
     keys.className = 'controls';
     keys.textContent = CONTROLS;
     box.append(h, sub, btns, ask, keys);
     ov.appendChild(box);
     layer.appendChild(ov);
+    start.focus({ preventScroll: true });
   }
 
   function showIntro() {

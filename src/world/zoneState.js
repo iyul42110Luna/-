@@ -1,5 +1,6 @@
 import { UNLOCK_RATIO } from '../config.js';
 import { kindBlocks } from './kinds.js';
+import { worldYaw } from './factory.js';
 
 /** @typedef {import('./factory.js').MachineDef} MachineDef */
 /** @typedef {import('./factory.js').Rect} Rect */
@@ -8,13 +9,13 @@ import { kindBlocks } from './kinds.js';
 export function machineBlocks(def) {
   const { nx, ny, nz } = def;
   const seed = [...def.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-  return kindBlocks(def.kind ?? 'machine', nx, ny, nz, def.accent, seed).map(({ i, j, k, color, glow }) => ({
-    x: def.x + (i - (nx - 1) / 2) * 0.5,
-    y: 0.25 + j * 0.5,
-    z: def.z + (k - (nz - 1) / 2) * 0.5,
-    color,
-    glow,
-  }));
+  const angle = worldYaw(def);
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return kindBlocks(def.kind ?? 'machine', nx, ny, nz, def.accent, seed).map(({ i, j, k, color, glow }) => {
+    const x = (i - (nx - 1) / 2) * (def.mirrorX ? -0.5 : 0.5);
+    const z = (k - (nz - 1) / 2) * 0.5;
+    return { x: def.x + c*x + s*z, y: 0.25 + j * 0.5, z: def.z + c*z - s*x, color, glow };
+  });
 }
 
 /** @returns {Rect} */
@@ -22,13 +23,23 @@ export function footprint(def) {
   return { minX: def.x - def.nx * 0.25, maxX: def.x + def.nx * 0.25, minZ: def.z - def.nz * 0.25, maxZ: def.z + def.nz * 0.25 };
 }
 
-export function createWorldState(factory, unlocked = 1) {
+// Durability follows the visible equipment, independently of its debris or gear value.
+const DURABILITY = {
+  teddy: 2, giftPile: 2, bellCrate: 2, giftPallet: 2, printer: 2, conveyor: 2,
+  robot: 3, castle: 3, train: 3, machine: 3, ribbonStation: 3, monitors: 3,
+  paintBooth: 3, cargo: 3, guard: 3, server: 3, sleighJack: 3,
+  wrapPress: 4, robotArm: 4, sleigh: 4, freezer: 4, controlDesk: 4, powerCabinet: 4,
+  crane: 5, coolingUnit: 5, palletStacker: 5,
+};
+
+export function createWorldState(factory, unlocked = 1, destroyedIds = [], remainingHp = {}) {
   const machines = new Map();
   const guards = [];
   const zoneTotals = factory.zones.map(() => 0);
   for (const def of [...factory.zones.flatMap((z) => z.objects), factory.core]) {
     const blockCount = machineBlocks(def).length;
-    const machine = { def, alive: true, blockCount };
+    const maxHp = def.isCore ? 8 : DURABILITY[def.model ?? def.kind] ?? 3;
+    const machine = { def, alive: true, blockCount, maxHp, hp: maxHp };
     if (def.kind === 'guard') {
       machine.def = { ...def };
       guards.push({ machine, home: def, patrolOut: true, waypoint: null, replanIn: 0 });
@@ -38,13 +49,34 @@ export function createWorldState(factory, unlocked = 1) {
   }
   const state = { factory, machines, guards, zoneTotals, zoneDestroyed: zoneTotals.map(() => 0), unlocked: 1, coreOpen: false };
   setUnlocked(state, unlocked);
-  // A checkpoint starts at the newest stage. Completed stages stay demolished.
+  const saved = new Set(destroyedIds);
+  const activeZone = state.unlocked - 1;
   for (const machine of machines.values()) {
-    if (machine.def.zone >= state.unlocked - 1 || machine.def.isCore) continue;
+    const { id, isCore, zone = 0 } = machine.def;
+    if (zone > activeZone || (isCore && zone !== activeZone)) continue;
+    if (zone === activeZone && (isCore || !saved.has(id))) {
+      const hp = remainingHp[id];
+      if (Number.isInteger(hp) && hp > 0 && hp < machine.maxHp) machine.hp = hp;
+      continue;
+    }
     machine.alive = false;
-    state.zoneDestroyed[machine.def.zone] += machine.blockCount;
+    machine.hp = 0;
+    state.zoneDestroyed[zone] += machine.blockCount;
   }
+  state.coreOpen = state.unlocked === factory.zones.length && zoneRatio(state, activeZone) >= UNLOCK_RATIO;
+  const core = machines.get(factory.core.id);
+  if (!state.coreOpen) core.hp = core.maxHp;
   return state;
+}
+
+export function checkpoint(state) {
+  const destroyedIds = [], remainingHp = {};
+  for (const { def, alive, hp, maxHp } of state.machines.values()) {
+    if ((def.zone ?? 0) !== state.unlocked - 1) continue;
+    if (!alive && !def.isCore) destroyedIds.push(def.id);
+    if (alive && hp < maxHp) remainingHp[def.id] = hp;
+  }
+  return { destroyedIds, remainingHp };
 }
 
 export function setUnlocked(state, n) {
@@ -65,6 +97,7 @@ export function destroyMachine(state, id) {
   const m = state.machines.get(id);
   if (!m || !isHittable(state, m)) return false;
   m.alive = false;
+  m.hp = 0;
   if (!m.def.isCore) state.zoneDestroyed[m.def.zone ?? 0] += m.blockCount;
   return true;
 }
@@ -115,14 +148,17 @@ export function machinesInRadius(state, x, z, r) {
   return hits;
 }
 
-/** Everything Rudolph can't walk through right now. */
-export function obstacles(state, exceptId) {
+/** Guards avoid conveyors. Rudolph can walk onto their decks. */
+export function obstacles(state, exceptId, walkOnBelts = false) {
   const f = state.factory;
   const out = [];
-  for (const m of state.machines.values()) if (m.alive && m.def.id !== exceptId) out.push(footprint(m.def));
+  for (const m of state.machines.values()) {
+    if (walkOnBelts && m.def.kind === 'conveyor') continue;
+    if (m.alive && m.def.id !== exceptId) out.push(footprint(m.def));
+  }
   out.push(...f.walls);
   f.gates.forEach((g, i) => { if (i >= state.unlocked - 1) out.push(g); });
-  out.push(...f.decor);
+  out.push(...(f.decor ?? []));
   return out;
 }
 
@@ -165,13 +201,33 @@ const MAX_STEP = 0.25;
 
 /** Slide-collide a move; long moves are split into short steps so thin walls can't be skipped. */
 export function resolveMove(state, from, to, radius = 0.6) {
-  const rects = obstacles(state);
+  const rects = obstacles(state, undefined, true);
   const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / MAX_STEP));
   let pos = { x: from.x, z: from.z };
   const dx = (to.x - from.x) / steps;
   const dz = (to.z - from.z) / steps;
   for (let n = 0; n < steps; n++) pos = stepMove(state.factory.bounds, rects, pos, { x: pos.x + dx, z: pos.z + dz }, radius);
   return pos;
+}
+
+export const BELT_HEIGHT = 1.18;
+
+export function beltUnder(state, pos) {
+  const zone = state.factory.zones[zoneIndexAt(state, pos.x)];
+  for (const def of zone.objects) {
+    if (def.kind !== 'conveyor' || Math.abs(pos.z - def.z) > def.nz * 0.25) continue;
+    if (Math.abs(pos.x - def.x) <= def.nx * 0.25 && state.machines.get(def.id).alive) return def.id;
+  }
+  return null;
+}
+
+/** Combine walking and deck travel before resolving walls and machinery. */
+export function moveRudolph(state, pos, dx, dz, travel, dt) {
+  const next = resolveMove(state, pos, { x: pos.x + dx + travel, z: pos.z + dz });
+  const height = beltUnder(state, next) ? BELT_HEIGHT : 0;
+  pos.x = next.x;
+  pos.z = next.z;
+  pos.y += Math.max(-8 * dt, Math.min(12 * dt, height - pos.y));
 }
 
 function stepMove(b, rects, from, to, radius) {
@@ -234,7 +290,8 @@ export function updateGuards(state, player, dt) {
     if (!isHittable(state, machine) || def.zone !== playerZone) continue;
     const from = { x: def.x, z: def.z };
     const playerDistance = distance(from, player);
-    const chasing = playerDistance < GUARD_ALERT;
+    const emergency = zoneRatio(state, playerZone) >= 0.75;
+    const chasing = emergency || playerDistance < GUARD_ALERT;
     if (chasing && playerDistance <= GUARD_STOP) continue;
 
     const patrolEnd = { x: home.x, z: home.z + (home.z < 4 ? 2.5 : -2.5) };

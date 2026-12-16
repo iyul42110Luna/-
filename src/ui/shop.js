@@ -4,6 +4,7 @@ import { WEAPONS, weaponById } from '../weapons/catalog.js';
 import { currentWeapon, nextWeapon, canEvolve, EVOLVE_STARS } from '../weapons/evolution.js';
 import { drawIcon } from './icons.js';
 import { weaponLevel, weaponMaxLevel, weaponTier } from '../weapons/looks.js';
+import { prepareMenu } from './menuFocus.js';
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -38,6 +39,8 @@ export function createShop(root, { getProgress, onBuy, onEvolve, onClose }) {
   const panel = el('div', 'panel');
 
   const h = el('h2');
+  h.id = 'shop-heading';
+  prepareMenu(panel, h.id);
   h.append(drawIcon('gear', 30), '업그레이드 상점');
   const sub = el('p', 'sub');
   const haveGears = el('span');
@@ -76,7 +79,7 @@ export function createShop(root, { getProgress, onBuy, onEvolve, onClose }) {
   const foot = el('div', 'foot');
   const close = el('button', 'btn red', '닫기');
   close.addEventListener('click', () => onClose());
-  const hint = el('div', null, 'E 키로 닫기');
+  const hint = el('div', null, 'E 또는 Esc 키로 닫기');
   hint.style.marginTop = '8px';
   foot.append(close, hint);
 
@@ -86,6 +89,7 @@ export function createShop(root, { getProgress, onBuy, onEvolve, onClose }) {
   root.appendChild(overlay);
 
   function render() {
+    const focused = panel.contains(document.activeElement) ? document.activeElement : null;
     const p = getProgress();
     haveGears.textContent = Math.floor(p.gears).toLocaleString('ko-KR');
     haveStars.textContent = Math.floor(p.stars).toLocaleString('ko-KR');
@@ -115,10 +119,18 @@ export function createShop(root, { getProgress, onBuy, onEvolve, onClose }) {
       r.btn.textContent = max ? 'MAX' : '구매';
       r.btn.disabled = max || !canBuy(p, id);
     }
+    if (focused?.matches('button') && (focused.disabled || !focused.getClientRects().length)) {
+      panel.focus({ preventScroll: true });
+    }
   }
 
   return {
-    open() { render(); overlay.style.display = ''; },
+    open() {
+      render();
+      overlay.style.display = '';
+      panel.scrollTop = 0;
+      panel.focus({ preventScroll: true });
+    },
     close() { overlay.style.display = 'none'; },
     render,
   };

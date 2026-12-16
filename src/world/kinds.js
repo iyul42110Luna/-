@@ -5,7 +5,9 @@
 /** @typedef {keyof typeof KINDS} Kind */
 
 export const KINDS = {
+  robotArm: { nx: 6, ny: 6, nz: 4 },
   machine: { nx: 4, ny: 5, nz: 3 },
+  conveyor: { nx: 9, ny: 3, nz: 4 },
   giftPile: { nx: 5, ny: 5, nz: 5 },
   teddy: { nx: 5, ny: 7, nz: 4 },
   train: { nx: 7, ny: 4, nz: 3 },
@@ -23,12 +25,12 @@ export const KINDS = {
 };
 
 const C = {
-  bodyA: 0x90a4ae, bodyB: 0x7d919c, window: 0xffd54f,
+  bodyA: 0xffedcf, bodyB: 0x9ed4bc, window: 0xffdf88,
   red: 0xc62828, darkRed: 0x8e1b1b, green: 0x2e7d32, blue: 0x1565c0, purple: 0x8e24aa,
   gold: 0xffc107, ribbon: 0xffd54f, black: 0x212121, steel: 0x37474f, grey: 0x90a4ae,
   brown: 0x8d5524, tan: 0xd7b98e, wood: 0x8d6e63, darkWood: 0x6d4c41,
   white: 0xeceff1, paper: 0xffffff, yellow: 0xfbc02d, orange: 0xef6c00,
-  rack: 0x263238, ledGreen: 0x00e676, ledBlue: 0x40c4ff, screenA: 0x29b6f6, screenB: 0x4fc3f7,
+  rack: 0x216053, ledGreen: 0x00e676, ledBlue: 0x40c4ff, screenA: 0x29b6f6, screenB: 0x4fc3f7,
 };
 
 function rng(seed) {
@@ -59,11 +61,30 @@ function grid(nx, ny, nz) {
 }
 
 const BUILD = {
+  robotArm(g) {
+    g.fill(0, 3, 0, 0, 0, 3, C.steel);
+    g.fill(1, 2, 1, 2, 1, 2, C.orange);
+    g.fill(1, 1, 3, 4, 1, 2, C.orange);
+    g.fill(1, 1, 4, 4, 0, 3, C.steel);
+    g.fill(2, 4, 4, 4, 1, 2, C.orange);
+    g.fill(4, 4, 3, 3, 1, 2, C.grey);
+    for (const i of [3, 5]) g.fill(i, i, 2, 2, 1, 2, C.steel);
+  },
+  conveyor(g, nx, ny, nz, accent) {
+    const mid = Math.floor(nx / 2);
+    g.fill(0, nx - 1, ny - 1, ny - 1, 1, nz - 2, 0xc4d9d7);
+    for (const k of [0, nz - 1]) {
+      g.fill(0, nx - 1, ny - 1, ny - 1, k, k, accent);
+      g.fill(mid, mid, 0, ny - 2, k, k, C.bodyA);
+      g.set(mid, ny - 1, k, C.gold);
+    }
+  },
+
   machine(g, nx, ny, nz, accent) {
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {
-      let color = (i + j + k) % 2 ? C.bodyA : C.bodyB;
+      let color = j === 0 ? 0x205648 : i === nx - 1 ? C.bodyB : C.bodyA;
       let glow = false;
-      if (j === ny - 1 && (i + k) % 2 === 0) color = accent;
+      if (j === ny - 1) color = i === Math.floor(nx / 2) ? C.gold : accent;
       else if (j === Math.floor(ny / 2) && k === nz - 1 && i % 2 === 1) { color = C.window; glow = true; }
       g.set(i, j, k, color, glow);
     }
@@ -187,15 +208,16 @@ const BUILD = {
   freezer(g) {
     g.fill(0, 4, 0, 5, 0, 3, C.white);
     g.fill(1, 3, 2, 4, 3, 3, C.screenB);
-    g.fill(4, 4, 1, 3, 3, 3, C.steel);
+    g.fill(4, 4, 1, 3, 3, 3, C.gold);
+    g.fill(0, 4, 5, 5, 0, 3, C.bodyB);
     g.set(2, 5, 3, C.ledBlue, true);
   },
 
   cargo(g) {
     g.fill(0, 4, 0, 0, 0, 3, C.darkWood);
     g.fill(0, 4, 1, 3, 0, 3, C.wood);
-    g.fill(1, 1, 1, 3, 0, 3, C.yellow);
-    g.fill(3, 3, 1, 3, 0, 3, C.yellow);
+    g.fill(1, 1, 1, 3, 0, 3, C.red);
+    g.fill(3, 3, 1, 3, 0, 3, C.red);
     g.fill(2, 2, 2, 2, 3, 3, C.white);
   },
 

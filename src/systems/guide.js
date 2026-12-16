@@ -3,7 +3,7 @@ export const GUIDE_STEPS = [
   { id: 'move', text: 'WASD로 이동해요', until: 'moved' },
   { id: 'fire', text: '클릭하면 던져요 (누르고 있으면 계속)', until: 'fired' },
   { id: 'shop', text: 'E로 상점을 열어요', until: 'shopOpened' },
-  { id: 'evolve', text: '업그레이드를 다 채우면 무기가 진화해요', seconds: 6 },
+  { id: 'evolve', text: '구역을 클리어해 별을 얻고, 상점에서 무기를 진화시켜요', seconds: 6 },
 ];
 
 export function createGuide(done) {

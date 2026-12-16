@@ -1,3 +1,6 @@
+import { clampToBounds, insetBounds } from './bounds.js';
+
+export const GIFT_SIZE = 0.55;
 export const BOMB_FLIGHT_TIME = 0.7;
 export const BOMB_ARC_HEIGHT = 3.2;
 export const BOMB_SPREAD = 1.2;
@@ -22,6 +25,16 @@ export function bombTargets(origin, aim, count) {
   const at = (s) => ({ x: aim.x + px * s, z: aim.z + pz * s });
   if (count === 2) return [at(BOMB_SPREAD / 2), at(-BOMB_SPREAD / 2)];
   return [{ x: aim.x, z: aim.z }, at(BOMB_SPREAD), at(-BOMB_SPREAD)];
+}
+
+// The gift spins on two axes. Use its full corner radius even at the highest enhancement tier.
+export function bombBounds(bounds, scale) {
+  return insetBounds(bounds, GIFT_SIZE * 1.02 * Math.sqrt(3) * scale / 2);
+}
+
+export function bombLandings(origin, aim, count, bounds) {
+  const center = clampToBounds(aim, bounds);
+  return bombTargets(origin, center, count).map((target) => clampToBounds(target, bounds));
 }
 
 export function bombArc(start, end, t) {

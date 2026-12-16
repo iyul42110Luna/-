@@ -6,7 +6,7 @@
   <title>루돌프의 반란</title>
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #1b2440; }
-    body { font-family: system-ui, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; color: #fff; user-select: none; }
+    body { color: #fff; user-select: none; }
     #app { position: fixed; inset: 0; }
     #app canvas { display: block; }
     #ui { position: fixed; inset: 0; pointer-events: none; }
@@ -16,6 +16,13 @@
 <body>
   <div id="app"></div>
   <div id="ui"></div>
+  <section class="startup-error" hidden aria-labelledby="startup-error-heading">
+    <div class="panel">
+      <h2 id="startup-error-heading" tabindex="-1">게임 화면을 열 수 없어요</h2>
+      <p role="alert">이 브라우저에서 WebGL 2를 시작할 수 없어요. 브라우저 설정에서 하드웨어 가속을 켜거나 다른 브라우저에서 게임을 열어 주세요.</p>
+      <button type="button" class="btn">다시 시도</button>
+    </div>
+  </section>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

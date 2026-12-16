@@ -9,22 +9,31 @@ const defaultStorage = () => {
 
 const isCount = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
+function readSave(storage) {
+  try {
+    const raw = JSON.parse(storage.getItem(SAVE_KEY));
+    return raw?.version === 1 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
 /** @returns {Progress} */
 export function loadProgress(storage = defaultStorage()) {
-  const fresh = createInitialProgress();
-  let raw;
-  try {
-    raw = JSON.parse(storage.getItem(SAVE_KEY));
-  } catch {
-    return fresh;
-  }
-  if (!raw || typeof raw !== 'object' || raw.version !== 1) return fresh;
-
-  const p = fresh;
+  const p = createInitialProgress();
+  const raw = readSave(storage);
+  if (!raw) return p;
   if (isCount(raw.gears)) p.gears = raw.gears;
   if (isCount(raw.stars)) p.stars = raw.stars;
   if (isCount(raw.zoneReached) && raw.zoneReached >= 1) p.zoneReached = Math.floor(raw.zoneReached);
   if (typeof raw.endingSeen === 'boolean') p.endingSeen = raw.endingSeen;
+  if (Array.isArray(raw.destroyedIds)) {
+    p.destroyedIds = [...new Set(raw.destroyedIds.filter((id) => typeof id === 'string'))];
+  }
+  if (raw.remainingHp && typeof raw.remainingHp === 'object' && !Array.isArray(raw.remainingHp)) {
+    p.remainingHp = Object.fromEntries(Object.entries(raw.remainingHp)
+      .filter(([, hp]) => Number.isInteger(hp) && hp > 0));
+  }
   if (raw.upgrades && typeof raw.upgrades === 'object') {
     for (const [id, def] of Object.entries(UPGRADES)) {
       const v = raw.upgrades[id];
@@ -50,11 +59,7 @@ export function saveProgress(progress, storage = defaultStorage()) {
 }
 
 export function hasSave(storage = defaultStorage()) {
-  try {
-    return storage.getItem(SAVE_KEY) != null;
-  } catch {
-    return false;
-  }
+  return readSave(storage) !== null;
 }
 
 export function clearSave(storage = defaultStorage()) {

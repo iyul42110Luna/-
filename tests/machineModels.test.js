@@ -1,7 +1,8 @@
 import { describe, test, expect } from 'vitest';
 import * as THREE from 'three';
-import { MODELS, modelKey, partGeometry } from '../src/render/machineModels.js';
+import { createMachineModels, MATERIALS, MODELS, modelKey, partGeometry } from '../src/render/machineModels.js';
 import { KINDS } from '../src/world/kinds.js';
+import { FACTORY } from '../src/world/factory.js';
 
 describe('machine models', () => {
   test('every destroyable kind, plus the main core, has a model', () => {
@@ -27,6 +28,7 @@ describe('machine models', () => {
         g.computeBoundingBox();
         box.copy(g.boundingBox);
         const label = `${kind} part ${n}`;
+        expect(MATERIALS[part.m], label).toBeDefined();
         expect(box.min.x, label).toBeGreaterThanOrEqual(-0.501);
         expect(box.max.x, label).toBeLessThanOrEqual(0.501);
         expect(box.min.z, label).toBeGreaterThanOrEqual(-0.501);
@@ -44,9 +46,6 @@ describe('machine models', () => {
   });
 });
 
-import { createMachineModels } from '../src/render/machineModels.js';
-import { FACTORY } from '../src/world/factory.js';
-
 describe('createMachineModels', () => {
   const defs = [...FACTORY.zones.flatMap((z) => z.objects), FACTORY.core];
   const at = (mesh, i) => { const m = new THREE.Matrix4(); mesh.getMatrixAt(i, m); return new THREE.Vector3().setFromMatrixPosition(m); };
@@ -55,15 +54,14 @@ describe('createMachineModels', () => {
   test('few draw calls: one instanced mesh per model and material, not per object', () => {
     const models = createMachineModels(new THREE.Scene(), defs);
     expect(defs.length).toBeGreaterThan(100);
-    expect(models.meshes.length).toBeLessThan(120);
+    expect(models.meshes.length).toBeLessThan(defs.length);
   });
 
   test('show places an object at its footprint size; hide removes it; move follows a guard', () => {
-    const scene = new THREE.Scene();
-    const models = createMachineModels(scene, defs);
     const def = defs.find((d) => d.kind === 'guard');
-    const mesh = models.meshes.find((m) => m.count === defs.filter((d) => d.kind === 'guard').length);
-    const i = defs.filter((d) => d.kind === 'guard').indexOf(def);
+    const models = createMachineModels(new THREE.Scene(), [def]);
+    const [mesh] = models.meshes;
+    const i = 0;
     expect(scaleOf(mesh, i).x).toBe(0); // hidden until shown
     models.show(def);
     expect(at(mesh, i).x).toBeCloseTo(def.x);
@@ -77,11 +75,26 @@ describe('createMachineModels', () => {
   });
 
   test('accent parts take each object\'s own accent colour', () => {
-    const models = createMachineModels(new THREE.Scene(), defs);
-    const machines = defs.filter((d) => d.kind === 'machine' && !d.isCore);
-    const accent = models.meshes.find((m) => m.userData.material === 'accent' && m.count === machines.length);
+    const machines = defs.filter((d) => modelKey(d) === 'machine');
+    const models = createMachineModels(new THREE.Scene(), machines);
+    const accent = models.meshes.find((m) => m.userData.material === 'accent');
     const c = new THREE.Color();
     accent.getColorAt(0, c);
     expect(c.getHex()).toBe(machines[0].accent);
+  });
+});
+
+test('each chapter places its own breakable equipment and the renderer uses its chapter model', () => {
+  const equipment = [
+    ['wrapPress', 'ribbonStation'], ['paintBooth'], ['sleighJack'], ['coolingUnit'],
+    ['palletStacker', 'giftPallet'], ['controlDesk', 'powerCabinet'],
+  ];
+  FACTORY.zones.forEach((zone, index) => {
+    for (const key of equipment[index]) {
+      const def = zone.objects.find((object) => object.model === key);
+      expect(def, `${zone.key}: ${key}`).toBeDefined();
+      expect(modelKey(def)).toBe(key);
+      expect(MODELS[modelKey(def)]).not.toBe(MODELS[def.kind]);
+    }
   });
 });

@@ -46,6 +46,23 @@ describe('zone locks', () => {
     expect(destroyMachine(s, 'b1')).toBe(false);
   });
 
+  test('loading a partial checkpoint restores destruction only in the opened zones', () => {
+    const s = createWorldState(mini, 1, ['a1', 'a1', 'b1', 'core', 'removed']);
+    expect(s.machines.get('a1').alive).toBe(false);
+    expect(s.machines.get('a2').alive).toBe(true);
+    expect(s.machines.get('b1').alive).toBe(true);
+    expect(zoneRatio(s, 0)).toBeCloseTo(1 / 3);
+    expect(zoneRatio(s, 1)).toBe(0);
+  });
+
+  test('loading a cleared final zone keeps the cover open for the core fight', () => {
+    const s = createWorldState(mini, 2, ['b1']);
+    expect(zoneRatio(s, 0)).toBe(1);
+    expect(zoneRatio(s, 1)).toBe(1);
+    expect(s.coreOpen).toBe(true);
+    expect(destroyMachine(s, 'core')).toBe(true);
+  });
+
   test('100% of the open zone opens the next gate exactly once', () => {
     const s = createWorldState(mini);
     destroyMachine(s, 'a1');

@@ -16,7 +16,7 @@ const throwingStorage = { getItem: boom, setItem: boom, removeItem: boom };
 describe('settings store', () => {
   test('defaults when nothing is saved', () => {
     expect(loadSettings(memStorage())).toEqual(DEFAULT_SETTINGS);
-    expect(DEFAULT_SETTINGS).toEqual({ volume: 0.8, shake: true, lowSpec: false, lowSpecUserOff: false, guideDone: false });
+    expect(DEFAULT_SETTINGS).toEqual({ volume: 0.8, sfxVolume: 0.65, shake: true, lowSpec: false, lowSpecUserOff: false, guideDone: false });
   });
 
   test('round trip', () => {

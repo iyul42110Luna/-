@@ -1,9 +1,11 @@
 import { describe, test, expect } from 'vitest';
 import * as THREE from 'three';
 import { attachCombat } from '../src/systems/combat.js';
+import { createRevolt } from '../src/systems/revolt.js';
 import { attachArsenal } from '../src/systems/arsenal.js';
 import { FACTORY } from '../src/world/factory.js';
-import { createWorldState } from '../src/world/zoneState.js';
+import { createWorldState, machineBlocks, resolveMove } from '../src/world/zoneState.js';
+import { createMachineModels } from '../src/render/machineModels.js';
 import { createInitialProgress, deriveStats } from '../src/state/progress.js';
 
 function fakeGame(unlocked = 1) {
@@ -37,6 +39,64 @@ function fakeGame(unlocked = 1) {
   game.resetCombat();
   return { game, events, toasts, saves, scene, fx };
 }
+
+test('only rewarded live breaks earn combo gears and trigger sounds', () => {
+  const { game } = fakeGame();
+  game.controlsEnabled = true;
+  game.revolt = createRevolt();
+  const hits = [];
+  game.onImpact = n => hits.push(n);
+  const [a, b, c, d] = FACTORY.zones[0].objects;
+  game.burstMachine(a.id, { reward: false });
+  for (const def of [b, b, c]) game.burstMachine(def.id);
+  const before = game.progress.gears;
+  game.burstMachine(d.id);
+  expect(game.progress.gears - before).toBe(Math.round(hits[2] * 1.2));
+  expect(hits).toHaveLength(3);
+  expect(game.revolt.count).toBe(3);
+});
+
+test('assembly arms move, break independently, open a path and count toward the shutter', () => {
+  const arms = FACTORY.zones[1].objects.filter(o => o.kind === 'robotArm');
+  expect(arms).toHaveLength(3);
+  const [arm] = arms;
+  const { x, z, id } = arm;
+  expect(fakeGame(1).game.blastAt(x, z, 0.9)).toBe(0);
+  const { game } = fakeGame(2);
+  const models = createMachineModels(game.scene, arms);
+  arms.forEach(models.show);
+  game.hideMachineModel = models.hide;
+  game.machineParts.set(id, machineBlocks(arm));
+  const matrix = (mesh, index = 0) => {
+    const m = new THREE.Matrix4();
+    mesh.getMatrixAt(index, m);
+    return m;
+  };
+  const wrist = models.meshes.find(m => m.userData.joint === 'wrist');
+  const before = matrix(wrist);
+  models.updateArms(0.2);
+  expect(matrix(wrist).equals(before)).toBe(false);
+  const cross = () => resolveMove(game.state, { x: x - 2.2, z }, { x: x + 2.2, z }).x;
+  expect(cross()).toBeLessThan(x);
+  for (const o of FACTORY.zones[1].objects) if (o.id !== id) game.burstMachine(o.id, { reward: false, fx: false });
+  expect(game.state.unlocked).toBe(2);
+  const gears = game.progress.gears;
+  for (let i = 0; i < 3; i++) {
+    expect(game.blastAt(x, z, 0.9)).toBe(0);
+    expect(game.state.unlocked).toBe(2);
+    expect(cross()).toBeLessThan(x);
+  }
+  expect(game.blastAt(x, z, 0.9)).toBe(1);
+  expect(game.progress.gears).toBeGreaterThan(gears);
+  expect(game.debris.items.length).toBeGreaterThan(0);
+  expect(cross()).toBeGreaterThan(x);
+  expect(game.state.unlocked).toBe(3);
+  models.updateArms(0.4);
+  for (const mesh of models.meshes) expect(matrix(mesh).determinant()).toBe(0);
+  expect(createWorldState(FACTORY, 3).machines.get(id).alive).toBe(false);
+  models.show(arm);
+  expect(matrix(wrist).determinant()).toBeGreaterThan(0);
+});
 
 /** Burst objects of zone i (in order) until its gate/core event fires. */
 function wreckZone(game, i) {
@@ -92,9 +152,58 @@ describe('zone gates', () => {
     const { game, events, toasts } = fakeGame();
     for (const { index } of FACTORY.zones) wreckZone(game, index);
     expect(game.state.coreOpen).toBe(true);
-    expect(toasts).toContain('메인 코어가 열렸다! 한 방이면 끝이다.');
-    expect(game.burstMachine('core', { reward: false })).toBe(true);
+    expect(toasts).toContain('메인 코어가 열렸다! 체력을 모두 깎아 파괴하세요.');
+    for (let i = 0; i < 7; i++) expect(game.hitMachine('core')).toBe(false);
+    expect(game.hitMachine('core')).toBe(true);
     expect(events).toContain('coreDestroyed');
+  });
+});
+
+describe('models and debris', () => {
+  test.each([
+    ['packing', 'ribbon', 10], ['toys', 'wood', 23], ['hangar', 'bolt', 32],
+    ['freezer', 'ice', 15], ['dispatch', 'plank', 27], ['control', 'sheet', 24],
+  ])('%s breaks into its own pieces with its own weight', (key, shape, gravity) => {
+    const zone = FACTORY.zones.find((z) => z.key === key);
+    const { game } = fakeGame(zone.index + 1);
+    const def = zone.objects[0];
+    const parts = machineBlocks(def);
+    const added = [];
+    game.machineParts.set(def.id, parts);
+    game.blocks.add = (piece) => { added.push(piece); return {}; };
+
+    expect(game.burstMachine(def.id)).toBe(true);
+    expect(added).toHaveLength(parts.length);
+    expect(added[0].shape).toBe(shape);
+    expect(game.debris.items[0].motion.gravity).toBe(gravity);
+    expect(game.state.zoneDestroyed[zone.index]).toBe(parts.length);
+  });
+
+  test('a burst hides the object model and throws debris from its voxel cells (only then are pieces drawn)', () => {
+    const { game } = fakeGame();
+    const hidden = [];
+    const added = [];
+    game.hideMachineModel = (id) => hidden.push(id);
+    game.blocks.add = (b) => { added.push(b); return { g: 0, i: added.length - 1 }; };
+    const def = FACTORY.zones[0].objects[0];
+    game.machineParts.set(def.id, [{ x: def.x, y: 0.25, z: def.z, color: 0xff0000, glow: false, handle: null },
+      { x: def.x + 0.5, y: 0.25, z: def.z, color: 0x00ff00, glow: false, handle: null }]);
+    expect(game.burstMachine(def.id, { reward: false })).toBe(true);
+    expect(hidden).toEqual([def.id]);
+    expect(added).toHaveLength(2);
+    expect(game.debris.items.map((p) => p.handle)).toEqual([{ g: 0, i: 0 }, { g: 0, i: 1 }]);
+  });
+
+  test('an opening gate hides its shutter model and bursts into pieces', () => {
+    const { game } = fakeGame();
+    const hiddenGates = [];
+    game.hideGateModel = (i) => hiddenGates.push(i);
+    let n = 0;
+    game.blocks.add = () => ({ g: 0, i: n++ });
+    game.gateParts.set(0, [{ x: 20, y: 0.25, z: 0, color: 0xd32f2f, handle: null }]);
+    wreckZone(game, 0);
+    expect(hiddenGates).toEqual([0]);
+    expect(game.debris.items.some((p) => p.x !== undefined && p.handle)).toBe(true);
   });
 });
 

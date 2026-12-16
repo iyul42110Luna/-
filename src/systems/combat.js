@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { createDebris, spawnBurst, stepDebris } from '../fx/debris.js';
-import { destroyMachine, machinesInRadius, updateUnlocks, footprint, zoneIndexAt } from '../world/zoneState.js';
+import { CHAPTER_BURSTS } from '../fx/chapterBursts.js';
+import { destroyMachine, isHittable, machinesInRadius, updateUnlocks, footprint, zoneIndexAt, zoneRatio } from '../world/zoneState.js';
 import { rewardForMachine, addReward } from '../state/progress.js';
 
 const CORE_CLOSED_HINT = '중앙 제어실의 구조물을 모두 부수면 코어 덮개가 열려요.';
 const gateToast = (name) => `${name} 문이 열렸다!`;
 const LOCKED_HINT = '셔터가 열려야 부술 수 있다!';
-const CORE_OPEN_TOAST = '메인 코어가 열렸다! 한 방이면 끝이다.';
+const CORE_OPEN_TOAST = '메인 코어가 열렸다! 체력을 모두 깎아 파괴하세요.';
+const DEFAULT_SHAPES = ['sheet', 'shard', 'sheet', 'bolt', 'shard'];
 
 /**
  * Machine bursts, area blasts, debris, rewards and the main core's cover. Weapons live in arsenal.js.
@@ -66,9 +68,9 @@ export function attachCombat(game, effects, hud) {
         const y = Math.random() * g.height;
         const x = side < 2 ? p.x + u * g.width : p.x + (side === 2 ? -0.5 : 0.5) * g.width;
         const z = side < 2 ? p.z + (side === 0 ? -0.5 : 0.5) * g.depth : p.z + u * g.depth;
-        shell.push({ x, y, z, handle: blocks.add({ x, y, z, color: 0x81d4fa }) });
+        shell.push({ x, y, z, color: 0x81d4fa, shape: 'sheet' });
       }
-      for (const r of spawnBurst(debris, shell, { x: p.x, y: 1, z: p.z })) blocks.remove(r.handle);
+      burstParts(shell, { x: p.x, y: 1, z: p.z });
       disposeCover();
       effects.explode({ x: d.x, y: 2, z: d.z }, 1.2);
       effects.shake(0.5);
@@ -80,9 +82,10 @@ export function attachCombat(game, effects, hud) {
     const g = game.factory.gates[i];
     const parts = game.gateParts.get(i) || [];
     game.gateParts.delete(i);
+    game.hideGateModel?.(i);
     const center = { x: (g.minX + g.maxX) / 2, y: 0.8, z: (g.minZ + g.maxZ) / 2 };
-    for (const r of spawnBurst(debris, parts, center)) blocks.remove(r.handle);
-    effects.explode(center, 1.2);
+    burstParts(parts, center);
+    effects.explode(center, 1.2, CHAPTER_BURSTS[game.factory.zones[i].key]);
     effects.shake(0.5);
     hud.toast(gateToast(game.factory.zones[i + 1].name), 3000);
     const reached = Math.max(game.progress.zoneReached, game.state.unlocked);
@@ -93,6 +96,16 @@ export function attachCombat(game, effects, hud) {
     game.onGate?.(i);
   }
 
+  function burstParts(parts, center, style) {
+    const pieces = parts.map((part, i) => {
+      const look = style?.pieces[i % style.pieces.length];
+      const shape = part.shape ?? look?.shape ?? DEFAULT_SHAPES[i % DEFAULT_SHAPES.length];
+      const piece = { ...part, ...look, shape, glow: look?.glow ?? (look?.color === undefined && part.glow) };
+      return { ...piece, handle: blocks.add(piece) };
+    });
+    for (const removed of spawnBurst(debris, pieces, center, undefined, style?.motion)) blocks.remove(removed.handle);
+  }
+
   /** fx:false bursts without flash/shake/pickups (used for off-screen wreckage in the ending). */
   function burstMachine(id, { reward = true, fx = true } = {}) {
     if (!destroyMachine(game.state, id)) return false;
@@ -101,15 +114,21 @@ export function attachCombat(game, effects, hud) {
     const d = m.def;
     const parts = game.machineParts.get(id) || [];
     game.machineParts.delete(id);
+    game.hideMachineModel?.(id);
     const center = { x: d.x, y: d.ny * 0.25, z: d.z };
-    for (const r of spawnBurst(debris, parts, center)) blocks.remove(r.handle);
+    const style = CHAPTER_BURSTS[game.factory.zones[d.zone ?? 0]?.key];
+    burstParts(parts, center, style);
     const size = m.blockCount / 60;
     if (fx) {
-      effects.explode(center, Math.min(0.6 + size * 0.4, 1.5));
+      effects.explode(center, Math.min(0.6 + size * 0.4, 1.5), style);
       effects.shake(Math.min(0.25 + size * 0.15, 0.6));
     }
     if (reward) {
-      const r = rewardForMachine(m.blockCount, game.stats.gearMult);
+      const playing = game.controlsEnabled && !game.paused && fx;
+      const multiplier = playing && !d.isCore && game.revolt
+        ? game.revolt.hit(d.zone, zoneRatio(game.state, d.zone)) : 1;
+      const r = rewardForMachine(m.blockCount, game.stats.gearMult * multiplier);
+      if (playing) game.onImpact?.(m.blockCount);
       game.setProgress(addReward(game.progress, r));
       game.onProgress(game.progress, 'reward');
       if (fx) {
@@ -130,15 +149,31 @@ export function attachCombat(game, effects, hud) {
     return true;
   }
 
+  // A shot can overlap a target for many frames. Only its first contact removes HP.
+  // The return value remains a kill count for the achievement and combo trackers.
+  function hitMachine(id, touched) {
+    const m = game.state.machines.get(id);
+    if (!m || !isHittable(game.state, m) || touched?.has(id)) return false;
+    touched?.add(id);
+    if (m.hp === 1) return burstMachine(id);
+    m.hp--;
+    const d = m.def;
+    effects.explode({ x: d.x, y: d.ny * 0.42, z: d.z }, 0.22);
+    game.onDamage?.(m);
+    game.revolt?.keepCombo?.(d.zone);
+    return false;
+  }
+
   /**
    * Burst everything within `radius` of (x, z); returns how many burst (0 is falsy).
    * Explains a miss on a locked zone or the covered core.
    */
-  function blastAt(x, z, radius) {
+  function blastAt(x, z, radius, touched) {
     effects.explode({ x, y: 0.3, z }, 0.35);
     let count = 0;
-    for (const id of machinesInRadius(game.state, x, z, radius)) if (burstMachine(id)) count++;
-    const any = count > 0;
+    const targets = machinesInRadius(game.state, x, z, radius);
+    for (const id of targets) if (hitMachine(id, touched)) count++;
+    const any = targets.length > 0;
     if (!any && zoneIndexAt(game.state, x) >= game.state.unlocked && game.time - lastLockedHint > 3) {
       lastLockedHint = game.time;
       hud.toast(LOCKED_HINT);
@@ -159,7 +194,7 @@ export function attachCombat(game, effects, hud) {
     if (dt === 0) return;
 
     for (const r of stepDebris(debris, dt, game.factory.bounds, { expire: !game.keepDebris })) blocks.remove(r.handle);
-    for (const p of debris.items) blocks.set(p.handle, { x: p.x, y: p.y, z: p.z, rx: p.rx, ry: p.ry, rz: p.rz, scale: p.scale });
+    for (const p of debris.items) blocks.set(p.handle, p);
 
     coreLight.intensity = coreLit ? 5 + Math.sin(game.time * 5) * 2.5 : 0;
     effects.update(dt);
@@ -168,10 +203,19 @@ export function attachCombat(game, effects, hud) {
   function reset() {
     for (const p of debris.items) blocks.remove(p.handle);
     debris.items.length = 0;
-    buildCoreCover();
+    effects.resetBursts?.();
+    if (game.state.coreOpen) {
+      if (coreCover) disposeCover();
+      const { x, z, ny } = coreDef();
+      coreLight.position.set(x, ny * 0.5 + 1.4, z);
+      coreLit = true;
+    } else {
+      buildCoreCover();
+    }
   }
 
   game.burstMachine = burstMachine;
+  game.hitMachine = hitMachine;
   game.blastAt = blastAt;
   game.resetCombat = reset;
   game.debris = debris;

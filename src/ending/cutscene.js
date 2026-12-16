@@ -90,6 +90,7 @@ export function createCutscene(game, { lights, screens, effects }) {
   const bg1 = new THREE.Color(0x0b1020);
   const hemi0 = lights.hemi.intensity;
   const sun0 = lights.sun.intensity;
+  const reflections0 = scene.environmentIntensity;
 
   const { santa, body, head, arms } = buildSanta();
   const sleigh = buildSleigh();
@@ -153,6 +154,7 @@ export function createCutscene(game, { lights, screens, effects }) {
     scene.background.copy(bg0).lerp(bg1, dusk);
     lights.hemi.intensity = hemi0 + (0.35 - hemi0) * dusk;
     lights.sun.intensity = sun0 + (0.4 - sun0) * dusk;
+    scene.environmentIntensity = reflections0 * (1 - 0.7 * dusk);
     if (t >= 4) {
       const k = smooth(Math.min((t - 4) / 2, 1));
       rudolph.group.position.lerpVectors(rudolphFrom, hideout, k);
@@ -208,6 +210,7 @@ export function createCutscene(game, { lights, screens, effects }) {
     scene.background.copy(bg0);
     lights.hemi.intensity = hemi0;
     lights.sun.intensity = sun0;
+    scene.environmentIntensity = reflections0;
     rudolph.nose.scale.setScalar(1);
     game.cameraOverride = null;
     game.controlsEnabled = true;

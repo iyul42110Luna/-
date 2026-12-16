@@ -50,6 +50,9 @@ function step(game, sec) {
 describe('combat hooks', () => {
   test('blastAt returns how many things burst', () => {
     const { game } = rig();
+    expect(game.blastAt(-8, -1, 1.2)).toBe(0);
+    expect(game.blastAt(-8, -1, 1.2)).toBe(0);
+    expect(game.state.machines.get('packing-8').hp).toBe(1);
     expect(game.blastAt(-8, -1, 1.2)).toBeGreaterThanOrEqual(1);
     expect(game.blastAt(-19.5, 11.5, 0.3)).toBe(0);
   });
@@ -67,8 +70,14 @@ describe('combat hooks', () => {
 });
 
 describe('per-shot kill counts', () => {
+  // These tests exercise the final hit and achievement accounting on damaged targets.
+  function finalHitRig(unlocked) {
+    const setup = rig(unlocked);
+    for (const m of setup.game.state.machines.values()) if (m.def.zone === 0) m.hp = 1;
+    return setup;
+  }
   test('one laser shot reports its kills', () => {
-    const { game, log } = rig({ laser: true });
+    const { game, log } = finalHitRig({ laser: true });
     expect(game.weaponId).toBe('laser');
     game.rudolph.group.position.set(-20, 0, -6);
     game.fireWeapon({ x: 0, z: -6 });
@@ -76,7 +85,7 @@ describe('per-shot kill counts', () => {
   });
 
   test('a bomb reports when it lands', () => {
-    const { game, log } = rig();
+    const { game, log } = finalHitRig();
     game.fireWeapon({ x: -8, z: -1 });
     expect(log.shots).toEqual([]);
     step(game, 0.75);
@@ -86,7 +95,7 @@ describe('per-shot kill counts', () => {
   });
 
   test('a cane reports once, when it comes back', () => {
-    const { game, log } = rig({ laser: true, cane: true });
+    const { game, log } = finalHitRig({ laser: true, cane: true });
     game.rudolph.group.position.set(-20, 0, -6);
     game.fireWeapon({ x: 0, z: -6 });
     step(game, 0.7);
@@ -98,7 +107,7 @@ describe('per-shot kill counts', () => {
   });
 
   test('an ornament reports once, after its last shard lands, counting shard kills', () => {
-    const { game, log } = rig({ laser: true, cane: true, ornament: true });
+    const { game, log } = finalHitRig({ laser: true, cane: true, ornament: true });
     game.fireWeapon({ x: -8, z: -1 });
     step(game, 0.85);
     expect(log.shots).toEqual([]);

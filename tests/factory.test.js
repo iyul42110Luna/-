@@ -7,8 +7,8 @@ const rectGap = (a, b) => Math.max(a.minX - b.maxX, b.minX - a.maxX, a.minZ - b.
 const overlaps = (a, b) => rectGap(a, b) < 0;
 
 const KINDS_BY_ZONE = {
-  packing: ['machine', 'giftPile'],
-  toys: ['teddy', 'train', 'robot', 'castle'],
+  packing: ['machine'],
+  toys: ['teddy', 'train', 'robot', 'robotArm', 'castle'],
   hangar: ['sleigh', 'crane', 'bellCrate'],
   freezer: ['freezer', 'giftPile', 'guard'],
   dispatch: ['cargo', 'crane', 'bellCrate', 'guard'],
@@ -29,16 +29,17 @@ describe('FACTORY zones', () => {
     expect(FACTORY.bounds).toEqual({ minX: -20, maxX: 220, minZ: -12, maxZ: 12 });
   });
 
-  test('object counts', () => {
+  test('object counts including the conveyor sections', () => {
     const [p, ...otherZones] = FACTORY.zones.map((z) => z.objects.length);
-    expect(p).toBeGreaterThanOrEqual(22); expect(p).toBeLessThanOrEqual(26);
-    for (const n of otherZones) { expect(n).toBeGreaterThanOrEqual(18); expect(n).toBeLessThanOrEqual(24); }
+    expect(p).toBe(27);
+    expect(otherZones.shift()).toBe(34);
+    for (const n of otherZones) { expect(n).toBeGreaterThanOrEqual(26); expect(n).toBeLessThanOrEqual(32); }
   });
 
   test('each zone uses its own kinds, all of them', () => {
     for (const z of FACTORY.zones) {
       const kinds = new Set(z.objects.map((o) => o.kind));
-      expect([...kinds].sort()).toEqual([...KINDS_BY_ZONE[z.key]].sort());
+      expect([...kinds].sort()).toEqual(['conveyor', ...KINDS_BY_ZONE[z.key]].sort());
       expect(z.objects.every((o) => o.zone === z.index)).toBe(true);
     }
   });
@@ -49,6 +50,23 @@ describe('FACTORY zones', () => {
 });
 
 describe('FACTORY placement', () => {
+  test('angled props clear the aisles, neighbouring equipment and zone boundaries', () => {
+    const bounds = all.map(d => {
+      const c = Math.cos(d.yaw ?? 0), s = Math.abs(Math.sin(d.yaw ?? 0));
+      const w = (d.nx*c + d.nz*s) / 4, h = (d.nz*c + d.nx*s) / 4;
+      return { minX:d.x-w, maxX:d.x+w, minZ:d.z-h, maxZ:d.z+h };
+    });
+    all.forEach((d, i) => {
+      if (['robotArm', 'conveyor'].includes(d.kind)) expect(d.yaw).toBeUndefined();
+      if (!d.yaw) return;
+      const r = bounds[i], zone = FACTORY.zones[d.zone].bounds;
+      expect(Math.min(r.minX-zone.minX, zone.maxX-r.maxX, r.minZ-zone.minZ, zone.maxZ-r.maxZ), d.id).toBeGreaterThan(0);
+      bounds.forEach((other, j) => {
+        if (i !== j) expect(rectGap(r, other), d.id + ' / ' + all[j].id).toBeGreaterThan(0);
+      });
+    });
+  });
+
   test('objects stay inside their zone', () => {
     for (const o of all) {
       const b = FACTORY.zones[o.zone].bounds;
@@ -58,8 +76,9 @@ describe('FACTORY placement', () => {
     }
   });
 
-  test('objects are at least 1.0 apart', () => {
+  test('objects are at least 1.0 apart except adjoining conveyor sections', () => {
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      if (all[i].kind === 'conveyor' && all[j].kind === 'conveyor') continue;
       expect(rectGap(rect(all[i]), rect(all[j]))).toBeGreaterThanOrEqual(1.0);
     }
   });
@@ -68,7 +87,7 @@ describe('FACTORY placement', () => {
     const passages = FACTORY.gates.map((g) => ({ minX: g.minX - 3, maxX: g.maxX + 3, minZ: g.minZ, maxZ: g.maxZ }));
     for (const o of all) {
       const r = rect(o);
-      expect(r.maxZ < -11 || r.minZ > -9).toBe(true);
+      if (o.kind !== 'conveyor') expect(r.minZ).toBeGreaterThan(-9);
       expect(pointRectDist(FACTORY.spawn, r)).toBeGreaterThan(3.0);
       for (const z of FACTORY.zones) expect(pointRectDist(z.entry, r)).toBeGreaterThan(3.0);
       for (const p of passages) expect(overlaps(r, p)).toBe(false);
@@ -93,11 +112,15 @@ describe('FACTORY walls and gates', () => {
     }
   });
 
-  test('one belt per zone along the back', () => {
-    expect(FACTORY.decor).toHaveLength(6);
-    FACTORY.decor.forEach((d, i) => {
-      expect(d).toEqual({ minX: -18 + 40 * i, maxX: 18 + 40 * i, minZ: -10.85, maxZ: -9.15 });
-    });
+  test('eight adjoining conveyor sections run along the back of each zone', () => {
+    for (const zone of FACTORY.zones) {
+      const sections = zone.objects.filter((o) => o.kind === 'conveyor' && o.z === -10);
+      expect(sections).toHaveLength(8);
+      sections.forEach((o, i) => {
+        const minX = zone.bounds.minX + 2 + i * 4.5;
+        expect(rect(o)).toEqual({ minX, maxX: minX + 4.5, minZ: -11, maxZ: -9 });
+      });
+    }
   });
 
   test('entries', () => {

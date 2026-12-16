@@ -15,7 +15,7 @@ const buttons = () => [...document.querySelectorAll('button')].map((b) => b.text
 const byText = (t) => [...document.querySelectorAll('button')].find((b) => b.textContent === t);
 
 function menu(settings = { ...DEFAULT_SETTINGS }, done = []) {
-  const h = { onResume: vi.fn(), onToggleShake: vi.fn(), onToggleLowSpec: vi.fn(), onToTitle: vi.fn() };
+  const h = { onResume: vi.fn(), onVolume: vi.fn(), onSfxVolume: vi.fn(), onToggleShake: vi.fn(), onToggleLowSpec: vi.fn(), onToTitle: vi.fn() };
   let s = settings;
   const m = createPauseMenu(root(), { getSettings: () => s, getAchievements: () => ({ version: 1, done, total: 0 }), ...h });
   m.open();
@@ -23,10 +23,21 @@ function menu(settings = { ...DEFAULT_SETTINGS }, done = []) {
 }
 
 describe('pause menu', () => {
-  test('shows the menu buttons, no volume control', () => {
-    menu();
+  test('shows the saved music volume and allows muting', () => {
+    const { h } = menu();
     expect(buttons()).toEqual(['계속하기', '도전 과제', '화면 흔들림: 켜짐', '저사양 모드: 꺼짐', '처음으로']);
-    expect(document.querySelector('input[type=range]')).toBeNull();
+    const slider = document.querySelector('input[type=range]');
+    expect(slider.value).toBe('80');
+    slider.value = '0';
+    slider.dispatchEvent(new Event('input'));
+    expect(h.onVolume).toHaveBeenCalledWith(0);
+    expect(slider.parentElement.textContent).toContain('꺼짐');
+    const sfx = document.querySelectorAll('input[type=range]')[1];
+    expect(sfx.value).toBe('65');
+    sfx.value = '35';
+    sfx.dispatchEvent(new Event('input'));
+    expect(h.onSfxVolume).toHaveBeenCalledWith(0.35);
+    expect(h.onVolume).toHaveBeenCalledTimes(1);
   });
 
   test('buttons call their handlers and labels follow the settings', () => {

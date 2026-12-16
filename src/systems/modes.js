@@ -4,7 +4,7 @@ const TRANSITIONS = {
   title: { start: 'intro' },
   intro: { introDone: 'playing' },
   playing: { toggleShop: 'shop', pause: 'paused', coreDestroyed: 'ending' },
-  shop: { toggleShop: 'playing' },
+  shop: { toggleShop: 'playing', pause: 'playing' },
   paused: { pause: 'playing', resume: 'playing', toTitle: 'title' },
   ending: { endingDone: 'ended' },
   ended: { toTitle: 'title' },

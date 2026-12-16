@@ -1,10 +1,10 @@
 // Player settings live in their own storage slot so the progress save never has to change version.
 export const SETTINGS_KEY = 'rudolph-revolt-settings-v1';
 
-/** @typedef {{volume: number, shake: boolean, lowSpec: boolean, lowSpecUserOff: boolean, guideDone: boolean}} Settings */
+/** @typedef {{volume: number, sfxVolume: number, shake: boolean, lowSpec: boolean, lowSpecUserOff: boolean, guideDone: boolean}} Settings */
 
 /** @type {Readonly<Settings>} */
-export const DEFAULT_SETTINGS = Object.freeze({ volume: 0.8, shake: true, lowSpec: false, lowSpecUserOff: false, guideDone: false });
+export const DEFAULT_SETTINGS = Object.freeze({ volume: 0.8, sfxVolume: 0.65, shake: true, lowSpec: false, lowSpecUserOff: false, guideDone: false });
 
 const defaultStorage = () => {
   try { return globalThis.localStorage; } catch { return undefined; }
@@ -21,6 +21,8 @@ export function loadSettings(storage = defaultStorage()) {
   }
   if (!raw || typeof raw !== 'object') return s;
   if (typeof raw.volume === 'number' && raw.volume >= 0 && raw.volume <= 1) s.volume = raw.volume;
+  if (Number.isFinite(raw.sfxVolume) && raw.sfxVolume >= 0 && raw.sfxVolume <= 1) s.sfxVolume = raw.sfxVolume;
+  else if (s.volume === 0) s.sfxVolume = 0;
   for (const k of ['shake', 'lowSpec', 'lowSpecUserOff', 'guideDone']) {
     if (typeof raw[k] === 'boolean') s[k] = raw[k];
   }

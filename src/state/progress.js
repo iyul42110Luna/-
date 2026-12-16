@@ -5,7 +5,8 @@ import { LOCKABLE, weaponById } from '../weapons/catalog.js';
 /** @typedef {import('../weapons/catalog.js').WeaponId} WeaponId */
 /**
  * @typedef {{version: 1, gears: number, stars: number, upgrades: Record<UpgradeId, number>,
- *   zoneReached: number, endingSeen: boolean, unlocked: {laser: boolean, cane: boolean, ornament: boolean}}} Progress
+ *   zoneReached: number, endingSeen: boolean, destroyedIds?: string[], remainingHp?: Record<string,number>,
+ *   unlocked: {laser: boolean, cane: boolean, ornament: boolean}}} Progress
  */
 
 /** @returns {Progress} */

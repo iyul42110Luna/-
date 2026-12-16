@@ -18,7 +18,7 @@ describe('first-run guide', () => {
     g.notify('fired');
     expect(g.current().text).toBe('E로 상점을 열어요');
     g.notify('shopOpened');
-    expect(g.current().text).toBe('업그레이드를 다 채우면 무기가 진화해요');
+    expect(g.current().text).toBe('구역을 클리어해 별을 얻고, 상점에서 무기를 진화시켜요');
     expect(g.tick(5.9)).toBe(false);
     expect(g.tick(0.2)).toBe(true);
     expect(g.finished).toBe(true);

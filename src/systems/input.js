@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { footprint } from '../world/zoneState.js';
+import { worldYaw } from '../world/factory.js';
 
 const KEY_DIRS = {
   KeyW: [-1, -1],
@@ -20,7 +22,42 @@ export function moveVectorFromKeys(keys) {
   return { x: x / len, z: z / len };
 }
 
-export function createInput(canvas, camera) {
+const aimBox = new THREE.Box3();
+const aimHit = new THREE.Vector3();
+const localRay = new THREE.Ray();
+const inverse = new THREE.Matrix4();
+
+/** Aim at the nearest raised structure under the pointer before trying the ground. */
+export function aimAtStructure(ray, machines) {
+  let closest = Infinity;
+  let target = null;
+  for (const [targetId, { def, alive }] of machines) {
+    if (!alive) continue;
+    const { minX, maxX, minZ, maxZ } = footprint(def);
+    aimBox.min.set(minX, 0, minZ);
+    aimBox.max.set(maxX, def.ny * 0.5, maxZ);
+    // Turn the ray around the prop's pivot, leaving the shared pointer ray untouched.
+    let probe = ray;
+    if (def.yaw) {
+      inverse.makeRotationY(-worldYaw(def));
+      probe = localRay.copy(ray);
+      probe.origin.x -= def.x;
+      probe.origin.z -= def.z;
+      probe.applyMatrix4(inverse);
+      probe.origin.x += def.x;
+      probe.origin.z += def.z;
+    }
+    if (!probe.intersectBox(aimBox, aimHit)) continue;
+    const distance = probe.origin.distanceToSquared(aimHit);
+    if (distance >= closest) continue;
+    closest = distance;
+    if (probe !== ray) ray.at(Math.sqrt(distance), aimHit);
+    target = { x: aimHit.x, z: aimHit.z, targetId };
+  }
+  return target;
+}
+
+export function createInput(canvas, camera, pickStructure = () => null) {
   const keys = new Set();
   const pressed = new Set();
   const ndc = new THREE.Vector2();
@@ -35,19 +72,20 @@ export function createInput(canvas, camera) {
     if (!e.repeat) pressed.add(e.code);
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => { keys.clear(); firing = false; });
-  addEventListener('pointermove', (e) => {
+  function updatePointer(e) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     hasPointer = true;
-  });
+  }
+  addEventListener('blur', () => { keys.clear(); pressed.clear(); firing = false; hasPointer = false; });
+  canvas.addEventListener('pointermove', updatePointer);
+  canvas.addEventListener('pointerleave', () => { hasPointer = false; });
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    const r = canvas.getBoundingClientRect();
-    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    hasPointer = true;
+    updatePointer(e);
     firing = true;
   });
+  canvas.addEventListener('pointercancel', () => { firing = false; hasPointer = false; });
   addEventListener('pointerup', () => { firing = false; });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -56,6 +94,8 @@ export function createInput(canvas, camera) {
     aimPoint() {
       if (!hasPointer) return null;
       ray.setFromCamera(ndc, camera);
+      const target = pickStructure(ray.ray);
+      if (target) return target;
       return ray.ray.intersectPlane(ground, hit) ? { x: hit.x, z: hit.z } : null;
     },
     isFiring: () => firing,

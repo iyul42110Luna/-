@@ -1,6 +1,10 @@
+import { holidayBatches, contactShadows, facingGroups, facingMesh } from './holidayBatches.js';
+import { createTransfer } from './giftTransfer.js';
+import { createBeltDrive } from './beltDrive.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CHAPTER_MODELS } from './chapterModels.js';
 
 // Code-built, non-cube models for everything Rudolph can destroy.
 // A part lives in a unit footprint box: x and z in [-0.5, 0.5], y in [0, 1]. The game scales the box to
@@ -12,15 +16,57 @@ const H = Math.PI / 2;
 
 /** @type {Record<string, Array<{s: string, m: string, p: number[], d: number[], r?: number[]}>>} */
 export const MODELS = {
-  machine: [ // packing machine
-    { s: 'rbox', m: 'darkSteel', p: [0, 0.05, 0], d: [1, 0.1, 1] },
-    { s: 'rbox', m: 'steel', p: [0, 0.45, 0], d: [0.9, 0.7, 0.88] },
-    { s: 'rbox', m: 'accent', p: [0, 0.86, 0], d: [0.96, 0.12, 0.94] },
-    { s: 'box', m: 'glowYellow', p: [0.05, 0.5, 0.445], d: [0.5, 0.22, 0.03] },
-    { s: 'box', m: 'darkSteel', p: [0.46, 0.5, 0.15], d: [0.08, 0.32, 0.3] },
-    { s: 'cyl', m: 'chrome', p: [0, 0.94, 0.1], d: [0.1, 0.9, 0.1], r: [0, 0, H] },
-    { s: 'cyl', m: 'chrome', p: [0, 0.94, -0.15], d: [0.1, 0.9, 0.1], r: [0, 0, H] },
-    { s: 'cyl', m: 'darkSteel', p: [-0.32, 0.96, -0.36], d: [0.12, 0.08, 0.12] },
+  ...CHAPTER_MODELS,
+  robotArm: [
+    { s: 'rbox', m: 'darkSteel', p: [0, 0.055, 0], d: [0.62, 0.11, 0.88] },
+    { s: 'cyl', m: 'hazard', p: [0, 0.15, 0], d: [0.44, 0.1, 0.66] },
+    { s: 'cyl', m: 'darkSteel', p: [0, 0.21, 0], d: [0.37, 0.055, 0.55] },
+    { s: 'rbox', m: 'toyOrange', p: [0, 0.51, 0], d: [0.19, 0.52, 0.29] },
+    { s: 'rbox', m: 'chrome', p: [0, 0.51, 0.15], d: [0.047, 0.38, 0.03] },
+    ...[[0, 0.28], [0, 0.74]].flatMap(([x, y]) => [
+      { s: 'cyl', m: 'darkSteel', p: [x, y, 0], d: [0.245, 0.41, 0.245], r: [H, 0, 0] },
+      { s: 'cyl', m: 'hazard', p: [x, y, 0], d: [0.17, 0.44, 0.17], r: [H, 0, 0] },
+      { s: 'cyl', m: 'chrome', p: [x, y, 0], d: [0.085, 0.46, 0.085], r: [H, 0, 0] },
+    ]),
+    { joint: 'boom', s: 'rbox', m: 'toyOrange', p: [0.005, 0.74, 0], d: [0.53, 0.14, 0.22] },
+    { joint: 'boom', s: 'cyl', m: 'chrome', p: [0.02, 0.83, 0], d: [0.04, 0.38, 0.06], r: [0, 0, H] },
+    { joint: 'wrist', s: 'cyl', m: 'darkSteel', p: [0.27, 0.74, 0], d: [0.17, 0.26, 0.17], r: [H, 0, 0] },
+    { joint: 'wrist', s: 'cyl', m: 'glowCyan', p: [0.27, 0.74, 0.135], d: [0.08, 0.025, 0.08], r: [H, 0, 0] },
+    { joint: 'wrist', s: 'rbox', m: 'hazard', p: [0.27, 0.64, 0], d: [0.29, 0.085, 0.21] },
+    ...[-1, 1].flatMap(side => {
+      const joint = side < 0 ? 'left' : 'right';
+      return [
+        { joint, s: 'box', m: 'darkSteel', p: [0.27 + side * 0.12, 0.53, 0], d: [0.045, 0.16, 0.14] },
+        { joint, s: 'box', m: 'chrome', p: [0.27 + side * 0.095, 0.45, 0], d: [0.095, 0.044, 0.14] },
+      ];
+    }),
+  ],
+  machine: [ // rotary gift sealer
+    { s: 'cyl', m: 'darkSteel', p: [0,.056,0], d: [.98,.112,.98] },
+    { s: 'cyl', m: 'hazard', p: [0,.121,0], d: [.91,.038,.91] },
+    { s: 'cyl', m: 'accent', p: [0,.32,0], d: [.84,.37,.84] },
+    { s: 'cyl', m: 'steel', p: [0,.53,0], d: [.96,.068,.96] },
+    { s: 'cyl', m: 'darkSteel', p: [0,.588,0], d: [.72,.05,.72] },
+    { s: 'cyl', m: 'hazard', p: [0,.31,.416], d: [.234,.06,.234], r: [H,0,0] },
+    { s: 'cyl', m: 'glowYellow', p: [0,.31,.451], d: [.155,.033,.155], r: [H,0,0] },
+    ...[-1,1].flatMap(s => [
+      { s: 'cyl', m: 'chrome', p: [s*.365,.71,0], d: [.075,.328,.075] },
+      { s: 'cyl', m: 'accent', p: [0,.71,s*.121], d: [.191,.65,.191], r: [0,0,H] },
+      { s: 'cyl', m: 'hazard', p: [s*.365,.915,0], d: [.12,.112,.12] },
+    ]),
+    { s: 'rbox', m: 'darkSteel', p: [0,.856,0], d: [.869,.085,.302] },
+  ],
+  conveyor: [
+    { s: 'box', m: 'conveyorFrame', p: [0, 0.62, 0], d: [1, 0.18, 0.78] },
+    ...[-1, 1].flatMap((side) => [
+      { s: 'box', m: 'accent', p: [0, 0.68, side * 0.43], d: [1, 0.24, 0.07] },
+      { s: 'box', m: 'hazard', p: [0, 0.8, side * 0.43], d: [1, 0.035, 0.075] },
+      { s: 'rbox', m: 'conveyorLeg', p: [0, 0.31, side * 0.32], d: [0.065, 0.58, 0.13] },
+      { s: 'box', m: 'conveyorFrame', p: [0, 0.05, side * 0.32], d: [0.11, 0.1, 0.21] },
+    ]),
+    { s: 'box', m: 'roller', p: [0, 0.72, 0], d: [1, 0.04, 0.79] },
+    { s: 'rbox', m: 'conveyorFrame', p: [0, 0.51, 0.39], d: [0.18, 0.25, 0.2] },
+    { s: 'cyl', m: 'glowYellow', p: [0.052, 0.5, 0.494], d: [0.023, 0.01, 0.066], r: [H, 0, 0] },
   ],
   giftPile: [
     { s: 'rbox', m: 'giftRed', p: [-0.25, 0.21, -0.25], d: [0.46, 0.42, 0.46] },
@@ -179,7 +225,7 @@ export const MODELS = {
 
 /** Which model an object uses. */
 export function modelKey(def) {
-  return def.isCore ? 'core' : def.kind ?? 'machine';
+  return def.isCore ? 'core' : def.model ?? def.kind ?? 'machine';
 }
 
 /** One part's geometry, already placed inside the unit footprint box. */
@@ -217,6 +263,9 @@ export const MATERIALS = {
   glass: std(0x1d3b4f, { metalness: 0.2, roughness: 0.08 }),
   frost: std(0xdff3ff, { roughness: 0.95 }),
   mint: std(0x9ed4bc, { roughness: 0.4 }),
+  conveyorFrame: std(0x205648, { metalness: 0.12 }),
+  conveyorLeg: std(0xffedcf, { metalness: 0.12 }),
+  roller: std(0xc4d9d7, { metalness: 0.38, roughness: 0.36 }),
   hazard: std(0xf2b01e, { metalness: 0.25, roughness: 0.45 }),
   gold: std(0xe0a526, { metalness: 0.9, roughness: 0.3 }),
   wood: std(0xa37a52, { roughness: 0.8 }),
@@ -250,8 +299,11 @@ function makeMaterial(key) {
  */
 export function createMachineModels(scene, defs) {
   const byModel = new Map();
+  const shadows = contactShadows(scene,defs);
+  const animations = [];
+  let plushIndex = 0;
   for (const def of defs) {
-    const key = modelKey(def);
+    const key = def.kind === 'teddy' ? ['teddy','bunny','panda'][plushIndex++ % 3] : modelKey(def);
     if (!byModel.has(key)) byModel.set(key, []);
     byModel.get(key).push(def);
   }
@@ -264,48 +316,107 @@ export function createMachineModels(scene, defs) {
   const slots = new Map(); // id -> { meshes: InstancedMesh[], index, def }
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const m4 = new THREE.Matrix4();
+  const rotation = new THREE.Matrix4();
   const white = new THREE.Color(0xffffff);
   const tint = new THREE.Color();
 
+  const corner = new THREE.Vector3();
+
   for (const [key, list] of byModel) {
+    if (key === 'conveyor') {
+      // Cull distant chapters without changing the order of the shared belt drive.
+      for (const zone of new Set(list.map(d => d.zone))) {
+        holidayBatches(key,list.filter(d => d.zone === zone),scene,slots,meshes,animations);
+      }
+      continue;
+    }
+    if (holidayBatches(key,list,scene,slots,meshes,animations)) continue;
+    const variants = facingGroups(list).map(defs => {
+      const modelMeshes = [];
+      defs.forEach((def, index) => slots.set(def.id, { meshes: modelMeshes, index, def }));
+      return { defs, modelMeshes };
+    });
     const groups = new Map();
     for (const part of MODELS[key]) {
-      if (!groups.has(part.m)) groups.set(part.m, []);
-      groups.get(part.m).push(partGeometry(part));
+      const batch = part.m + '/' + (part.joint ?? '');
+      if (!groups.has(batch)) groups.set(batch, { matKey: part.m, joint: part.joint, geos: [] });
+      groups.get(batch).geos.push(partGeometry(part));
     }
-    const modelMeshes = [];
-    for (const [matKey, geos] of groups) {
-      const mesh = new THREE.InstancedMesh(mergeGeometries(geos), matFor(matKey), list.length);
+    // A stationary batch has fixed bounds even when individual instances appear or disappear.
+    // Guards can leave their original footprints, so their batch is always eligible to draw.
+    let sphere = null;
+    if (key !== 'guard') {
+      const bounds = new THREE.Box3();
+      for (const { x, z, nx, ny, nz } of list) {
+        bounds.expandByPoint(corner.set(x - nx * 0.25, 0, z - nz * 0.25));
+        bounds.expandByPoint(corner.set(x + nx * 0.25, ny * 0.5, z + nz * 0.25));
+      }
+      sphere = bounds.getBoundingSphere(new THREE.Sphere());
+    }
+    for (const { matKey, joint, geos } of groups.values()) {
+      const geometry = mergeGeometries(geos);
       for (const g of geos) g.dispose();
-      mesh.castShadow = !MATERIALS[matKey].glow;
-      mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      mesh.userData.material = matKey;
-      list.forEach((def, i) => {
-        mesh.setMatrixAt(i, zero);
-        mesh.setColorAt(i, matKey === 'accent' ? tint.setHex(def.accent ?? 0xc62828) : white);
-      });
-      scene.add(mesh);
-      meshes.push(mesh);
-      modelMeshes.push(mesh);
+      for (const { defs, modelMeshes } of variants) {
+        const mesh = facingMesh(geometry, matFor(matKey), defs, sphere);
+        mesh.castShadow = !MATERIALS[matKey].glow;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = sphere !== null;
+        mesh.userData.material = matKey;
+        mesh.userData.joint = joint;
+        defs.forEach((def, i) => {
+          mesh.setMatrixAt(i, zero);
+          mesh.setColorAt(i, matKey === 'accent' ? tint.setHex(def.accent ?? 0xc62828) : white);
+        });
+        scene.add(mesh);
+        meshes.push(mesh);
+        modelMeshes.push(mesh);
+      }
     }
-    list.forEach((def, index) => slots.set(def.id, { meshes: modelMeshes, index, def }));
   }
 
   function place(slot, x, z) {
     const { def } = slot;
-    m4.makeScale(def.nx * 0.5, def.ny * 0.5, def.nz * 0.5).setPosition(x, 0, z);
+    shadows.place(def,x,z);
+    // The batch reflection must not move the object's world-space anchor.
+    m4.makeScale(def.nx * 0.5, def.ny * 0.5, def.nz * 0.5);
+    if (def.yaw) m4.premultiply(rotation.makeRotationY(def.yaw));
+    m4.setPosition(def.mirrorX ? -x : x, 0, z);
+    slot.base?.copy(m4);
+    slot.visible = true;
     for (const mesh of slot.meshes) {
       mesh.setMatrixAt(slot.index, m4);
       mesh.instanceMatrix.needsUpdate = true;
     }
   }
 
+  const conveyors = byModel.get('conveyor');
+  const drive = conveyors && createBeltDrive(scene, conveyors);
+  if (drive) meshes.push(drive.treads, drive.wheels);
+  const transfers = new Map();
+  for (const slot of slots.values()) {
+    if (slot.def.kind === 'robotArm') transfers.set(slot.def.id, createTransfer(scene, slot, drive));
+  }
+  let time = 0;
+  function updateArms(dt, machines) {
+    if (dt > 0) {
+      time += dt;
+      for (const animate of animations) animate(time);
+    }
+    const stopped = machines && [...transfers.keys()].some(id => {
+      const arm = slots.get(id).def;
+      return !machines.get(id)?.alive || !machines.get(arm.input)?.alive || !machines.get(arm.output)?.alive;
+    });
+    for (const transfer of transfers.values()) transfer.update(dt, machines, stopped);
+  }
+
   return {
-    meshes,
+    meshes, updateArms, drive,
+    clearParcels() { for (const transfer of transfers.values()) transfer.clear(); },
     show(def) {
       const slot = slots.get(def.id);
       if (slot) place(slot, def.x, def.z);
+      drive?.show(def.id);
+      transfers.get(def.id)?.reset();
     },
     move(id, x, z) {
       const slot = slots.get(id);
@@ -314,6 +425,10 @@ export function createMachineModels(scene, defs) {
     hide(id) {
       const slot = slots.get(id);
       if (!slot) return;
+      slot.visible = false;
+      shadows.hide(id);
+      transfers.get(id)?.hide();
+      drive?.hide(id);
       for (const mesh of slot.meshes) {
         mesh.setMatrixAt(slot.index, zero);
         mesh.instanceMatrix.needsUpdate = true;
