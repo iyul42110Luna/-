@@ -2,7 +2,7 @@
 // cells (i along x, j up, k along z; the camera sees the +x and +z faces best) and returns
 // {i, j, k, color, glow} cells. Pure and deterministic for a given seed.
 
-/** @typedef {'machine'|'giftPile'|'teddy'|'train'|'robot'|'castle'|'sleigh'|'crane'|'bellCrate'|'server'|'monitors'|'printer'} Kind */
+/** @typedef {keyof typeof KINDS} Kind */
 
 export const KINDS = {
   machine: { nx: 4, ny: 5, nz: 3 },
@@ -17,6 +17,9 @@ export const KINDS = {
   server: { nx: 3, ny: 6, nz: 2 },
   monitors: { nx: 6, ny: 4, nz: 2 },
   printer: { nx: 4, ny: 3, nz: 4 },
+  freezer: { nx: 5, ny: 6, nz: 4 },
+  cargo: { nx: 5, ny: 4, nz: 4 },
+  guard: { nx: 4, ny: 5, nz: 3 },
 };
 
 const C = {
@@ -179,6 +182,29 @@ const BUILD = {
     g.fill(1, 2, 1, 1, 2, 2, C.black); // slot
     g.fill(1, 2, 0, 1, 3, 3, C.paper); // the "nice list" spilling out
     g.set(1, 0, 3, 0xd32f2f); // a red name on the list
+  },
+
+  freezer(g) {
+    g.fill(0, 4, 0, 5, 0, 3, C.white);
+    g.fill(1, 3, 2, 4, 3, 3, C.screenB);
+    g.fill(4, 4, 1, 3, 3, 3, C.steel);
+    g.set(2, 5, 3, C.ledBlue, true);
+  },
+
+  cargo(g) {
+    g.fill(0, 4, 0, 0, 0, 3, C.darkWood);
+    g.fill(0, 4, 1, 3, 0, 3, C.wood);
+    g.fill(1, 1, 1, 3, 0, 3, C.yellow);
+    g.fill(3, 3, 1, 3, 0, 3, C.yellow);
+    g.fill(2, 2, 2, 2, 3, 3, C.white);
+  },
+
+  guard(g) {
+    g.fill(0, 3, 0, 0, 0, 2, C.black);
+    g.fill(0, 3, 1, 2, 0, 2, C.orange);
+    g.fill(1, 2, 3, 3, 1, 2, C.steel);
+    g.fill(1, 2, 3, 3, 2, 2, C.red, true);
+    g.set(2, 4, 1, C.yellow, true);
   },
 };
 

@@ -1,7 +1,7 @@
 import { KINDS } from './kinds.js';
 
 /**
- * The whole factory: four 40x24 zones side by side along x, separated by low divider walls with a
+ * The whole factory: 40x24 zones side by side along x, separated by low divider walls with a
  * candy-cane shutter gate in each. Pure data.
  *
  * @typedef {import('./kinds.js').Kind} Kind
@@ -20,7 +20,9 @@ const ZONE_INFO = [
   { key: 'packing', name: '포장 라인', sign: 'SANTA GIFT FACTORY', beltItem: 'gift', kinds: ['machine', 'giftPile'] },
   { key: 'toys', name: '장난감 조립실', sign: 'TOY WORKSHOP', beltItem: 'toy', kinds: ['teddy', 'train', 'robot', 'castle'] },
   { key: 'hangar', name: '썰매 격납고', sign: 'SLEIGH HANGAR', beltItem: 'bell', kinds: ['sleigh', 'crane', 'bellCrate'] },
-  { key: 'control', name: '중앙 제어실', sign: 'CONTROL ROOM', beltItem: 'paper', kinds: ['server', 'monitors', 'printer'] },
+  { key: 'freezer', name: '냉동 창고', sign: 'COLD STORAGE', beltItem: 'gift', kinds: ['freezer', 'giftPile', 'guard'] },
+  { key: 'dispatch', name: '선물 출하장', sign: 'GIFT DISPATCH', beltItem: 'toy', kinds: ['cargo', 'crane', 'bellCrate', 'guard'] },
+  { key: 'control', name: '중앙 제어실', sign: 'CONTROL ROOM', beltItem: 'paper', kinds: ['server', 'monitors', 'printer', 'guard'] },
 ];
 
 // Zone 1 keeps the phase-1 layout (hand-picked sizes). [x, z, nx, ny, nz]; every third slot is a gift pile.
@@ -41,7 +43,9 @@ const ROWS = [-6, -1, 4, 9];
 const SKIP = {
   1: ['-14.5,-1', '-14.5,4', '14.5,4', '-14.5,9'],
   2: ['-14.5,-1', '-14.5,4', '14.5,-1', '-14.5,9'],
-  3: ['-14.5,-1', '-14.5,4', '0,-1', '0,4'],
+  3: ['-14.5,-1', '-14.5,4', '-5,-1', '5,4', '14.5,4'],
+  4: ['-14.5,-1', '-14.5,4', '-14.5,9', '0,-1', '0,4', '14.5,4'],
+  5: ['-14.5,-1', '-14.5,4', '0,-1', '0,4'],
 };
 
 function packingObjects() {
@@ -82,13 +86,14 @@ const zones = ZONE_INFO.map((info, i) => {
   };
 });
 
-const dividers = [1, 2, 3].map((i) => -20 + ZONE_W * i);
+const dividers = zones.slice(1).map((zone) => zone.bounds.minX);
+const lastZone = zones.at(-1);
 
 export const FACTORY = {
-  bounds: { minX: -20, maxX: -20 + ZONE_W * 4, minZ: -12, maxZ: 12 },
+  bounds: { ...zones[0].bounds, maxX: lastZone.bounds.maxX },
   spawn: { x: -17, z: 8 },
   zones,
-  core: { id: 'core', kind: 'machine', x: 120, z: 1, nx: 6, ny: 8, nz: 6, accent: RED, zone: 3, isCore: true },
+  core: { id: 'core', kind: 'machine', x: ZONE_W * lastZone.index, z: 1, nx: 6, ny: 8, nz: 6, accent: RED, zone: lastZone.index, isCore: true },
   /** @type {Rect[]} divider pieces outside the gate holes */
   walls: dividers.flatMap((x) => [
     { minX: x - DIVIDER_HALF, maxX: x + DIVIDER_HALF, minZ: -12, maxZ: GATE_Z[0] },

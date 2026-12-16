@@ -27,7 +27,7 @@ export function attachAchievements(game, { popup, getMode, onGranted = () => {},
   function catchUp() {
     grant([
       ...tracker.onWeapon(game.weaponId),
-      ...((game.progress.zoneReached ?? 1) >= 4 ? tracker.onGate({ zone: -1, time: 0, unlocked: 4 }) : []),
+      ...tracker.onGate({ zone: -1, time: 0, unlocked: game.progress.zoneReached }),
     ]);
   }
 

@@ -54,9 +54,9 @@ describe('achievement wiring', () => {
     expect(saved(storage).total).toBe(5);
   });
 
-  test('continuing a save already at the ornament and zone 4 awards final and tour', () => {
-    const progress = { ...createInitialProgress(), zoneReached: 4 };
-    const { ach, popup } = rig({ progress, weaponId: 'ornament', unlocked: 4 });
+  test('continuing a save already at the ornament and zone 6 awards final and tour', () => {
+    const progress = { ...createInitialProgress(), zoneReached: 6 };
+    const { ach, popup } = rig({ progress, weaponId: 'ornament', unlocked: 6 });
     ach.continueGame();
     expect(popup.show.mock.calls.map((c) => c[0].id).sort()).toEqual(['final', 'tour']);
   });

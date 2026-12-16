@@ -10,26 +10,29 @@ const KINDS_BY_ZONE = {
   packing: ['machine', 'giftPile'],
   toys: ['teddy', 'train', 'robot', 'castle'],
   hangar: ['sleigh', 'crane', 'bellCrate'],
-  control: ['server', 'monitors', 'printer'],
+  freezer: ['freezer', 'giftPile', 'guard'],
+  dispatch: ['cargo', 'crane', 'bellCrate', 'guard'],
+  control: ['server', 'monitors', 'printer', 'guard'],
 };
 const all = [...FACTORY.zones.flatMap((z) => z.objects), FACTORY.core];
 
 describe('FACTORY zones', () => {
-  test('four zones in order with names and bounds', () => {
+  test('six zones in order with names and bounds', () => {
     expect(FACTORY.zones.map((z) => [z.key, z.name])).toEqual([
-      ['packing', '포장 라인'], ['toys', '장난감 조립실'], ['hangar', '썰매 격납고'], ['control', '중앙 제어실'],
+      ['packing', '포장 라인'], ['toys', '장난감 조립실'], ['hangar', '썰매 격납고'],
+      ['freezer', '냉동 창고'], ['dispatch', '선물 출하장'], ['control', '중앙 제어실'],
     ]);
     FACTORY.zones.forEach((z, i) => {
       expect(z.index).toBe(i);
       expect(z.bounds).toEqual({ minX: -20 + 40 * i, maxX: 20 + 40 * i, minZ: -12, maxZ: 12 });
     });
-    expect(FACTORY.bounds).toEqual({ minX: -20, maxX: 140, minZ: -12, maxZ: 12 });
+    expect(FACTORY.bounds).toEqual({ minX: -20, maxX: 220, minZ: -12, maxZ: 12 });
   });
 
   test('object counts', () => {
-    const [p, t, h, c] = FACTORY.zones.map((z) => z.objects.length);
+    const [p, ...otherZones] = FACTORY.zones.map((z) => z.objects.length);
     expect(p).toBeGreaterThanOrEqual(22); expect(p).toBeLessThanOrEqual(26);
-    for (const n of [t, h, c]) { expect(n).toBeGreaterThanOrEqual(18); expect(n).toBeLessThanOrEqual(24); }
+    for (const n of otherZones) { expect(n).toBeGreaterThanOrEqual(18); expect(n).toBeLessThanOrEqual(24); }
   });
 
   test('each zone uses its own kinds, all of them', () => {
@@ -41,7 +44,7 @@ describe('FACTORY zones', () => {
   });
 
   test('the core sits in the control room', () => {
-    expect(FACTORY.core).toMatchObject({ id: 'core', kind: 'machine', x: 120, z: 1, nx: 6, ny: 8, nz: 6, zone: 3, isCore: true });
+    expect(FACTORY.core).toMatchObject({ id: 'core', kind: 'machine', x: 200, z: 1, nx: 6, ny: 8, nz: 6, zone: 5, isCore: true });
   });
 });
 
@@ -78,9 +81,9 @@ describe('FACTORY placement', () => {
 });
 
 describe('FACTORY walls and gates', () => {
-  test('three dividers, each fully covered by wall pieces plus one gate', () => {
-    expect(FACTORY.gates).toHaveLength(3);
-    for (const [i, x] of [20, 60, 100].entries()) {
+  test('five dividers, each fully covered by wall pieces plus one gate', () => {
+    expect(FACTORY.gates).toHaveLength(5);
+    for (const [i, x] of [20, 60, 100, 140, 180].entries()) {
       const g = FACTORY.gates[i];
       expect(g).toEqual({ minX: x - 0.3, maxX: x + 0.3, minZ: -1.5, maxZ: 4.5 });
       const pieces = [...FACTORY.walls.filter((w) => w.minX === x - 0.3), g].sort((a, b) => a.minZ - b.minZ);
@@ -91,7 +94,7 @@ describe('FACTORY walls and gates', () => {
   });
 
   test('one belt per zone along the back', () => {
-    expect(FACTORY.decor).toHaveLength(4);
+    expect(FACTORY.decor).toHaveLength(6);
     FACTORY.decor.forEach((d, i) => {
       expect(d).toEqual({ minX: -18 + 40 * i, maxX: 18 + 40 * i, minZ: -10.85, maxZ: -9.15 });
     });
@@ -100,6 +103,6 @@ describe('FACTORY walls and gates', () => {
   test('entries', () => {
     expect(FACTORY.spawn).toEqual({ x: -17, z: 8 });
     expect(FACTORY.zones[0].entry).toEqual(FACTORY.spawn);
-    for (const i of [1, 2, 3]) expect(FACTORY.zones[i].entry).toEqual({ x: -20 + 40 * i + 2.5, z: 1.5 });
+    for (const i of [1, 2, 3, 4, 5]) expect(FACTORY.zones[i].entry).toEqual({ x: -20 + 40 * i + 2.5, z: 1.5 });
   });
 });

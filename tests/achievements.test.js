@@ -60,7 +60,8 @@ describe('tracker', () => {
   test('tour, final evolution and the core', () => {
     const t = fresh();
     expect(t.onGate({ zone: 1, time: 0, unlocked: 3 })).toEqual([]);
-    expect(ids(t.onGate({ zone: 2, time: 0, unlocked: 4 }))).toEqual(['tour']);
+    expect(t.onGate({ zone: 3, time: 0, unlocked: 5 })).toEqual([]);
+    expect(ids(t.onGate({ zone: 4, time: 0, unlocked: 6 }))).toEqual(['tour']);
     expect(t.onWeapon('cane')).toEqual([]);
     expect(ids(t.onWeapon('ornament'))).toEqual(['final']);
     expect(ids(t.onCore())).toEqual(['merry']);

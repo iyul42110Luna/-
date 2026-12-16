@@ -1,3 +1,5 @@
+import { FACTORY } from '../world/factory.js';
+
 // Achievements are trophies: kept in their own storage slot and not cleared by "처음부터 하기".
 export const ACHIEVEMENTS_KEY = 'rudolph-revolt-achievements-v1';
 
@@ -9,7 +11,7 @@ export const ACHIEVEMENTS = [
   { id: 'cane8', name: '돌아온 지팡이', desc: '부메랑 한 번 왕복으로 8대', gears: 200 },
   { id: 'orn6', name: '반짝 폭죽', desc: '장식볼 한 개(파편 포함)로 6대', gears: 250 },
   { id: 'fast', name: '빠른 출근', desc: '새 게임 시작 후 3분 안에 포장 라인 셔터 열기', gears: 150 },
-  { id: 'tour', name: '공장 투어', desc: '구역 4개 모두 열기', gears: 300 },
+  { id: 'tour', name: '공장 투어', desc: `구역 ${FACTORY.zones.length}개 모두 열기`, gears: 300 },
   { id: 'hundred', name: '백 대 파괴', desc: '모두 합쳐 100대 부수기', gears: 200 },
   { id: 'final', name: '최종 진화', desc: '장식볼 수류탄까지 진화', gears: 300 },
   { id: 'merry', name: '메리 크리스마스', desc: '메인 코어 파괴', gears: 500 },
@@ -74,7 +76,7 @@ export function createTracker(saved) {
     onGate({ zone, time, unlocked }) {
       const out = [];
       if (zone === 0 && startedAt != null && time - startedAt <= FAST_SECONDS) out.push(...earn('fast'));
-      if (unlocked >= 4) out.push(...earn('tour'));
+      if (unlocked >= FACTORY.zones.length) out.push(...earn('tour'));
       return out;
     },
     onWeapon(id) { return id === 'ornament' ? earn('final') : []; },

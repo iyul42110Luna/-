@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FACTORY } from './world/factory.js';
-import { createWorldState, machineBlocks, resolveMove, zoneIndexAt, setUnlocked } from './world/zoneState.js';
+import { createWorldState, machineBlocks, resolveMove, zoneIndexAt, setUnlocked, guardSlowsAt, GUARD_RADIUS, updateGuards } from './world/zoneState.js';
 import { deriveStats } from './state/progress.js';
 import { clampDt } from './fx/debris.js';
 import { createBlockRenderer } from './render/blockRenderer.js';
@@ -35,6 +35,17 @@ export function createGame({ container, progress, onProgress = () => {}, onModeE
   const blocks = createBlockRenderer(scene, 16000);
   const rudolph = createRudolph(scene);
   const input = createInput(renderer.domElement, camera);
+  const guardGeometry = new THREE.RingGeometry(GUARD_RADIUS - 0.12, GUARD_RADIUS, 40);
+  const guardMaterial = new THREE.MeshBasicMaterial({ color: 0xff9829 });
+  const guardRings = new Map();
+  for (const def of factory.zones.flatMap((zone) => zone.objects)) {
+    if (def.kind !== 'guard') continue;
+    const ring = new THREE.Mesh(guardGeometry, guardMaterial);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(def.x, 0.03, def.z);
+    scene.add(ring);
+    guardRings.set(def.id, ring);
+  }
 
   const game = {
     renderer, scene, camera, input, rudolph, blocks, factory,
@@ -59,7 +70,9 @@ export function createGame({ container, progress, onProgress = () => {}, onModeE
     game.machineParts.clear();
     game.gateParts.clear();
     game.state = createWorldState(factory, unlocked);
-    for (const { def } of game.state.machines.values()) {
+    for (const { def, alive } of game.state.machines.values()) {
+      guardRings.get(def.id)?.position.set(def.x, 0.03, def.z);
+      if (!alive) continue;
       game.machineParts.set(def.id, machineBlocks(def).map((b) => ({ ...b, handle: blocks.add(b) })));
     }
     factory.gates.forEach((g, i) => {
@@ -114,17 +127,35 @@ export function createGame({ container, progress, onProgress = () => {}, onModeE
     const t = game.time;
 
     let dir = { x: 0, z: 0 };
+    const p = rudolph.group.position;
+    game.guardSlowed = guardSlowsAt(game.state, p.x, p.z);
     if (!game.paused && game.controlsEnabled !== false) {
       dir = moveVectorFromKeys(input.keys);
-      const p = rudolph.group.position;
-      const step = game.stats.moveSpeed * dt;
+      const step = game.stats.moveSpeed * dt * (game.guardSlowed ? 0.55 : 1);
       const next = resolveMove(game.state, { x: p.x, z: p.z }, { x: p.x + dir.x * step, z: p.z + dir.z * step });
       p.x = next.x;
       p.z = next.z;
+      updateGuards(game.state, p, dt);
+    }
+    for (const [id, ring] of guardRings) {
+      const { def } = game.state.machines.get(id);
+      const dx = def.x - ring.position.x;
+      const dz = def.z - ring.position.z;
+      if (dx === 0 && dz === 0) continue;
+      ring.position.set(def.x, 0.03, def.z);
+      for (const part of game.machineParts.get(id)) {
+        part.x += dx;
+        part.z += dz;
+        blocks.set(part.handle, part);
+      }
     }
     rudolph.update(game.paused ? 0 : dt, t, dir);
     world.update(game.paused ? 0 : dt, t, game.focus);
     for (const h of game.hooks) h(game.paused ? 0 : dt, t);
+    for (const [id, ring] of guardRings) {
+      const machine = game.state.machines.get(id);
+      ring.visible = machine.alive && machine.def.zone < game.state.unlocked;
+    }
 
     if (game.cameraOverride) {
       game.cameraOverride(dt, t);

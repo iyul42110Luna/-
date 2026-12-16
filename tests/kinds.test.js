@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'vitest';
 import { KINDS, kindBlocks } from '../src/world/kinds.js';
 
-const ALL = ['machine', 'giftPile', 'teddy', 'train', 'robot', 'castle', 'sleigh', 'crane', 'bellCrate', 'server', 'monitors', 'printer'];
+const ALL = ['machine', 'giftPile', 'teddy', 'train', 'robot', 'castle', 'sleigh', 'crane', 'bellCrate', 'server', 'monitors', 'printer', 'freezer', 'cargo', 'guard'];
 
 describe('kindBlocks', () => {
   test('every kind is defined', () => {

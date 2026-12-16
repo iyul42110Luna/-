@@ -3,7 +3,7 @@ import { createDebris, spawnBurst, stepDebris } from '../fx/debris.js';
 import { destroyMachine, machinesInRadius, updateUnlocks, footprint, zoneIndexAt } from '../world/zoneState.js';
 import { rewardForMachine, addReward } from '../state/progress.js';
 
-const CORE_CLOSED_HINT = '덮개에 막혔다! 중앙 제어실을 70% 부수면 열린다.';
+const CORE_CLOSED_HINT = '중앙 제어실의 구조물을 모두 부수면 코어 덮개가 열려요.';
 const gateToast = (name) => `${name} 문이 열렸다!`;
 const LOCKED_HINT = '셔터가 열려야 부술 수 있다!';
 const CORE_OPEN_TOAST = '메인 코어가 열렸다! 한 방이면 끝이다.';

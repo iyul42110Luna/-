@@ -24,14 +24,26 @@ export function footprint(def) {
 
 export function createWorldState(factory, unlocked = 1) {
   const machines = new Map();
+  const guards = [];
   const zoneTotals = factory.zones.map(() => 0);
   for (const def of [...factory.zones.flatMap((z) => z.objects), factory.core]) {
     const blockCount = machineBlocks(def).length;
-    machines.set(def.id, { def, alive: true, blockCount });
+    const machine = { def, alive: true, blockCount };
+    if (def.kind === 'guard') {
+      machine.def = { ...def };
+      guards.push({ machine, home: def, patrolOut: true, waypoint: null, replanIn: 0 });
+    }
+    machines.set(def.id, machine);
     if (!def.isCore) zoneTotals[def.zone ?? 0] += blockCount;
   }
-  const state = { factory, machines, zoneTotals, zoneDestroyed: zoneTotals.map(() => 0), unlocked: 1, coreOpen: false };
+  const state = { factory, machines, guards, zoneTotals, zoneDestroyed: zoneTotals.map(() => 0), unlocked: 1, coreOpen: false };
   setUnlocked(state, unlocked);
+  // A checkpoint starts at the newest stage. Completed stages stay demolished.
+  for (const machine of machines.values()) {
+    if (machine.def.zone >= state.unlocked - 1 || machine.def.isCore) continue;
+    machine.alive = false;
+    state.zoneDestroyed[machine.def.zone] += machine.blockCount;
+  }
   return state;
 }
 
@@ -60,6 +72,14 @@ export function destroyMachine(state, id) {
 export function zoneRatio(state, i) {
   const total = state.zoneTotals[i];
   return total ? state.zoneDestroyed[i] / total : 1;
+}
+
+export const GUARD_RADIUS = 2.8;
+
+export function guardSlowsAt(state, x, z) {
+  const zone = zoneIndexAt(state, x);
+  return zone < state.unlocked && state.guards.some(({ machine: { alive, def } }) =>
+    alive && def.zone === zone && Math.hypot(x - def.x, z - def.z) < GUARD_RADIUS);
 }
 
 export function zoneIndexAt(state, x) {
@@ -96,10 +116,10 @@ export function machinesInRadius(state, x, z, r) {
 }
 
 /** Everything Rudolph can't walk through right now. */
-export function obstacles(state) {
+export function obstacles(state, exceptId) {
   const f = state.factory;
   const out = [];
-  for (const m of state.machines.values()) if (m.alive) out.push(footprint(m.def));
+  for (const m of state.machines.values()) if (m.alive && m.def.id !== exceptId) out.push(footprint(m.def));
   out.push(...f.walls);
   f.gates.forEach((g, i) => { if (i >= state.unlocked - 1) out.push(g); });
   out.push(...f.decor);
@@ -150,12 +170,11 @@ export function resolveMove(state, from, to, radius = 0.6) {
   let pos = { x: from.x, z: from.z };
   const dx = (to.x - from.x) / steps;
   const dz = (to.z - from.z) / steps;
-  for (let n = 0; n < steps; n++) pos = stepMove(state, rects, pos, { x: pos.x + dx, z: pos.z + dz }, radius);
+  for (let n = 0; n < steps; n++) pos = stepMove(state.factory.bounds, rects, pos, { x: pos.x + dx, z: pos.z + dz }, radius);
   return pos;
 }
 
-function stepMove(state, rects, from, to, radius) {
-  const b = state.factory.bounds;
+function stepMove(b, rects, from, to, radius) {
   const tx = Math.min(Math.max(to.x, b.minX + radius), b.maxX - radius);
   const tz = Math.min(Math.max(to.z, b.minZ + radius), b.maxZ - radius);
   if (!blocked(rects, tx, tz, radius)) return { x: tx, z: tz };
@@ -164,4 +183,87 @@ function stepMove(state, rects, from, to, radius) {
   if (!blocked(rects, tx, z, radius)) x = tx;
   if (!blocked(rects, x, tz, radius)) z = tz;
   return { x, z };
+}
+
+const GUARD_BODY = 1;
+const GUARD_ALERT = 8;
+const GUARD_STOP = 1.65;
+const PATROL_SPEED = 1.6;
+const CHASE_SPEED = 3.8;
+const NEIGHBORS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+function guardWaypoint(from, target, bounds, obstacles) {
+  const blockers = obstacles.map((r) => ({
+    minX: r.minX - GUARD_BODY, maxX: r.maxX + GUARD_BODY,
+    minZ: r.minZ - GUARD_BODY, maxZ: r.maxZ + GUARD_BODY,
+  }));
+  const clear = (a, b) => !blockers.some((r) => segmentHitsRect(a, b, r));
+  if (clear(from, target)) return target;
+
+  // Search the nearby aisles on a grid anchored at the guard's current position.
+  const queue = [{ ...from, first: null }];
+  const visited = new Set([`${from.x},${from.z}`]);
+  let nearest = queue[0];
+  for (let i = 0; i < queue.length; i++) {
+    const node = queue[i];
+    if (node.first && clear(node, target)) return node.first;
+    if (distance(node, target) < distance(nearest, target)) nearest = node;
+    for (const [dx, dz] of NEIGHBORS) {
+      const x = node.x + dx * 0.75;
+      const z = node.z + dz * 0.75;
+      if (x < bounds.minX + GUARD_BODY || x > bounds.maxX - GUARD_BODY ||
+          z < bounds.minZ + GUARD_BODY || z > bounds.maxZ - GUARD_BODY) continue;
+      const key = `${x.toFixed(3)},${z.toFixed(3)}`;
+      if (visited.has(key) || distance(from, { x, z }) > GUARD_ALERT + 2 || !clear(node, { x, z })) continue;
+      const next = { x, z };
+      queue.push({ ...next, first: node.first ?? next });
+      visited.add(key);
+    }
+  }
+  return nearest.first;
+}
+
+export function updateGuards(state, player, dt) {
+  if (dt <= 0) return;
+  const playerZone = zoneIndexAt(state, player.x);
+  for (const guard of state.guards) {
+    const { machine, home } = guard;
+    const { def } = machine;
+    if (!isHittable(state, machine) || def.zone !== playerZone) continue;
+    const from = { x: def.x, z: def.z };
+    const playerDistance = distance(from, player);
+    const chasing = playerDistance < GUARD_ALERT;
+    if (chasing && playerDistance <= GUARD_STOP) continue;
+
+    const patrolEnd = { x: home.x, z: home.z + (home.z < 4 ? 2.5 : -2.5) };
+    const target = chasing ? player : guard.patrolOut ? patrolEnd : home;
+    const targetDistance = distance(from, target);
+    if (!chasing && targetDistance < 0.12) {
+      guard.patrolOut = !guard.patrolOut;
+      guard.waypoint = null;
+      continue;
+    }
+
+    const bounds = state.factory.zones[def.zone].bounds;
+    const rects = obstacles(state, def.id).filter((r) => r.minX < bounds.maxX && r.maxX > bounds.minX);
+    guard.replanIn -= dt;
+    if (!guard.waypoint || guard.replanIn <= 0 || guard.chasing !== chasing) {
+      guard.waypoint = guardWaypoint(from, target, bounds, rects) ?? from;
+      guard.chasing = chasing;
+      guard.replanIn = 0.25;
+    }
+    const waypoint = guard.waypoint;
+    const length = distance(from, waypoint);
+    if (length < 0.001) continue;
+    const reach = chasing ? playerDistance - GUARD_STOP : targetDistance;
+    const step = Math.min((chasing ? CHASE_SPEED : PATROL_SPEED) * dt, length, reach, MAX_STEP);
+    const next = stepMove(bounds, rects, from, {
+      x: from.x + (waypoint.x - from.x) * step / length,
+      z: from.z + (waypoint.z - from.z) * step / length,
+    }, GUARD_BODY);
+    if (distance(next, player) < GUARD_STOP && distance(next, player) < playerDistance) continue;
+    Object.assign(def, next);
+  }
 }

@@ -187,7 +187,7 @@ function dispatch(event) {
 const onGateAchievements = game.onGate;
 game.onGate = (i) => {
   onGateAchievements?.(i);
-  hud.toast('스테이지 클리어! 별 +1 · 상점에서 무기를 진화할 수 있어요', 4000);
+  hud.toast(`100% 파괴! ${game.factory.zones[i + 1].name} 개방 · 별 +1`, 4000);
   if (mode === 'playing') dispatch('toggleShop');
 };
 game.hooks.push((dt) => {
@@ -198,8 +198,10 @@ game.hooks.push((dt) => {
   hud.update({
     gears: game.progress.gears,
     stars: game.progress.stars,
-    zoneName: currentZone.name,
+    zoneName: `${currentZone.index + 1}/${game.factory.zones.length} ${currentZone.name}`,
     ratio: zoneRatio(game.state, currentZone.index),
+    remaining: currentZone.objects.filter(({ id }) => game.state.machines.get(id).alive).length,
+    slowed: game.guardSlowed,
     weaponName: weaponById(game.weaponId).name,
     weaponId: game.weaponId,
   });
@@ -253,6 +255,7 @@ if (DEV_FLAGS) {
       if (game.state.coreOpen) break;
       if (!m.def.isCore) game.burstMachine(id, { reward: false });
     }
+    if (mode === 'shop') dispatch('toggleShop');
     game.fastForward(1.5);
     game.burstMachine('core', { reward: false });
   }

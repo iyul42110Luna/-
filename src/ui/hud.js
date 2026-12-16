@@ -68,15 +68,15 @@ export function createHud(root) {
   return {
     el: hud,
     show(v) { hud.style.display = v ? '' : 'none'; },
-    update({ gears: g, stars: s, zoneName, ratio: r, weaponName: w, weaponId = 'bomb' }) {
+    update({ gears: g, stars: s, zoneName, ratio: r, remaining, slowed, weaponName: w, weaponId = 'bomb' }) {
       const pct = Math.floor(r * 100);
-      const sig = `${g}|${s}|${zoneName}|${pct}|${w}|${weaponId}`;
+      const sig = `${g}|${s}|${zoneName}|${pct}|${remaining}|${slowed}|${w}|${weaponId}`;
       if (sig === last) return;
       last = sig;
       gears.text.textContent = Math.floor(g).toLocaleString('ko-KR');
       stars.text.textContent = Math.floor(s).toLocaleString('ko-KR');
       zone.text.textContent = zoneName;
-      ratio.text.textContent = `${pct}%`;
+      ratio.text.textContent = `${pct}% · 남은 구조물 ${remaining}개${slowed ? ' · 경비 로봇 감속' : ''}`;
       weaponName.textContent = w;
       const at = WEAPONS.findIndex((x) => x.id === weaponId);
       WEAPONS.forEach((x, i) => {

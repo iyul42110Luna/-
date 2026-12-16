@@ -57,6 +57,6 @@ export const BASE = {
   ornShardTime: 0.5,
 };
 
-export const UNLOCK_RATIO = 0.7;
+export const UNLOCK_RATIO = 1;
 export const SAVE_KEY = 'rudolph-revolt-save-v1';
 export const MAX_DT = 0.05;

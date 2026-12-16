@@ -53,10 +53,14 @@ const pointLights = (scene) => {
 };
 
 describe('zone gates', () => {
-  test('wrecking 70% of the packing line opens the toy workshop and records it', () => {
+  test('the packing line gate opens and saves only after the last structure breaks', () => {
     const { game, toasts, saves } = fakeGame();
     expect(game.burstMachine(FACTORY.zones[1].objects[0].id, { reward: false })).toBe(false);
-    wreckZone(game, 0);
+    const objects = FACTORY.zones[0].objects;
+    for (const o of objects.slice(0, -1)) game.burstMachine(o.id, { reward: false });
+    expect(game.state.unlocked).toBe(1);
+    expect(game.progress.stars).toBe(0);
+    game.burstMachine(objects.at(-1).id, { reward: false });
     expect(game.state.unlocked).toBe(2);
     expect(toasts).toContain('장난감 조립실 문이 열렸다!');
     expect(game.progress.zoneReached).toBe(2);
@@ -84,9 +88,9 @@ describe('zone gates', () => {
     expect(game.progress.stars).toBe(0);
   });
 
-  test('all four zones, then the core, ends the game', () => {
+  test('all six zones, then the core, ends the game', () => {
     const { game, events, toasts } = fakeGame();
-    for (const i of [0, 1, 2, 3]) wreckZone(game, i);
+    for (const { index } of FACTORY.zones) wreckZone(game, index);
     expect(game.state.coreOpen).toBe(true);
     expect(toasts).toContain('메인 코어가 열렸다! 한 방이면 끝이다.');
     expect(game.burstMachine('core', { reward: false })).toBe(true);
@@ -114,8 +118,8 @@ describe('quiet bursts and locked-zone feedback', () => {
 
 describe('core light', () => {
   test('keeps the same number of point lights (no shader recompile hitch at the climax)', () => {
-    const { game, scene } = fakeGame(4);
-    wreckZone(game, 3);
+    const { game, scene } = fakeGame(6);
+    wreckZone(game, 5);
     const before = pointLights(scene);
     game.burstMachine('core', { reward: false });
     expect(pointLights(scene)).toBe(before);

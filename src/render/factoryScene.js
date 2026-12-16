@@ -57,7 +57,7 @@ function signTexture(text) {
   return tex;
 }
 
-const FLOOR_TINTS = [0x8e9aab, 0x9a9488, 0x8c99a0, 0x8a8fa6];
+const FLOOR_TINTS = [0x8e9aab, 0x9a9488, 0x8c99a0, 0x9dbdce, 0x99947b, 0x8a8fa6];
 const BELT_ITEMS = {
   gift: (parent, n) => makeGift(parent, 0.7, [0xd32f2f, 0x2e7d32, 0x1565c0, 0x8e24aa][n % 4]),
   toy: (parent, n) => {
@@ -118,7 +118,7 @@ export function buildFactoryScene(scene, factory) {
     const { minX, maxX } = zone.bounds;
     const zw = maxX - minX;
     const zcx = (minX + maxX) / 2;
-    const floor = box(scene, zw, 0.4, D, FLOOR_TINTS[zone.index % 4], zcx, -0.2, cz);
+    const floor = box(scene, zw, 0.4, D, FLOOR_TINTS[zone.index % FLOOR_TINTS.length], zcx, -0.2, cz);
     floor.castShadow = false;
     const grid = new THREE.GridHelper(zw, zw, 0x6f7b8c, 0x6f7b8c);
     grid.scale.z = D / zw;

@@ -2,7 +2,7 @@ import { describe, test, expect } from 'vitest';
 import { FACTORY } from '../src/world/factory.js';
 import {
   machineBlocks, createWorldState, destroyMachine, zoneRatio, zoneIndexAt, updateUnlocks,
-  machinesInRadius, obstacles, resolveMove, setUnlocked, isHittable,
+  machinesInRadius, obstacles, resolveMove, setUnlocked, isHittable, guardSlowsAt, GUARD_RADIUS, updateGuards,
 } from '../src/world/zoneState.js';
 
 // Two 10-wide zones split by a divider at x=10 with a gate hole at z [-1, 1].
@@ -46,11 +46,12 @@ describe('zone locks', () => {
     expect(destroyMachine(s, 'b1')).toBe(false);
   });
 
-  test('70% of the open zone opens the next gate exactly once', () => {
+  test('100% of the open zone opens the next gate exactly once', () => {
     const s = createWorldState(mini);
     destroyMachine(s, 'a1');
     expect(updateUnlocks(s)).toEqual([]);
     destroyMachine(s, 'a2');
+    expect(updateUnlocks(s)).toEqual([]);
     destroyMachine(s, 'a3');
     expect(zoneRatio(s, 0)).toBe(1);
     expect(updateUnlocks(s)).toEqual([{ type: 'gate', zone: 0 }]);
@@ -59,7 +60,7 @@ describe('zone locks', () => {
     expect(machinesInRadius(s, 15, 3, 0.5)).toEqual(['b1']);
   });
 
-  test('70% of the last zone opens the core', () => {
+  test('100% of the last zone opens the core', () => {
     const s = createWorldState(mini, 2);
     expect(destroyMachine(s, 'core')).toBe(false);
     destroyMachine(s, 'b1');
@@ -135,7 +136,7 @@ describe('real FACTORY', () => {
   test('starts with only the packing line open; totals exclude the core', () => {
     const s = createWorldState(FACTORY);
     expect(s.unlocked).toBe(1);
-    expect(s.zoneTotals).toHaveLength(4);
+    expect(s.zoneTotals).toHaveLength(6);
     expect(s.zoneTotals.every((n) => n > 0)).toBe(true);
     const z4 = FACTORY.zones[3].objects;
     expect(machinesInRadius(s, z4[0].x, z4[0].z, 0.1)).toEqual([]);
@@ -144,5 +145,49 @@ describe('real FACTORY', () => {
   test('walking from spawn into the closed packing-line gate is blocked', () => {
     const s = createWorldState(FACTORY);
     expect(resolveMove(s, { x: 18.5, z: 1.5 }, { x: 21.5, z: 1.5 }).x).toBeLessThan(19.7);
+  });
+
+  test('continuing from a stage checkpoint keeps earlier zones demolished', () => {
+    const s = createWorldState(FACTORY, 4);
+    expect(s.zoneDestroyed.slice(0, 3)).toEqual(s.zoneTotals.slice(0, 3));
+    expect(s.zoneDestroyed[3]).toBe(0);
+    expect(s.machines.get(FACTORY.zones[0].objects[0].id).alive).toBe(false);
+  });
+
+  test('a guard slows Rudolph only in range and counts toward the gate', () => {
+    const zone = FACTORY.zones[3];
+    const guard = zone.objects.find(({ kind }) => kind === 'guard');
+    expect(guardSlowsAt(createWorldState(FACTORY), guard.x, guard.z)).toBe(false);
+
+    const s = createWorldState(FACTORY, 4);
+    for (const { id } of zone.objects) if (id !== guard.id) destroyMachine(s, id);
+    expect(guardSlowsAt(s, guard.x, guard.z)).toBe(true);
+    expect(guardSlowsAt(s, guard.x, guard.z + GUARD_RADIUS + 0.1)).toBe(false);
+    expect(updateUnlocks(s)).toEqual([]);
+    destroyMachine(s, guard.id);
+    expect(guardSlowsAt(s, guard.x, guard.z)).toBe(false);
+    expect(updateUnlocks(s)).toEqual([{ type: 'gate', zone: 3 }]);
+  });
+
+  test('a guard patrols, chases around a gift pile, and can be hit at its new position', () => {
+    const s = createWorldState(FACTORY, 4);
+    const { home, machine: { def } } = s.guards[0];
+    const advance = (player, frames) => {
+      for (let i = 0; i < frames; i++) updateGuards(s, player, 1 / 60);
+    };
+    advance(FACTORY.zones[3].entry, 60);
+    expect(def.x).toBe(home.x);
+    expect(def.z).toBeGreaterThan(home.z + 1);
+
+    const player = { x: 107.5, z: -5.7 };
+    advance(player, 420);
+    expect(guardSlowsAt(s, player.x, player.z)).toBe(true);
+    expect(machinesInRadius(s, def.x, def.z, 0)).toContain(def.id);
+    expect(machinesInRadius(s, home.x, home.z, 0)).not.toContain(def.id);
+
+    const at = { x: def.x, z: def.z };
+    destroyMachine(s, def.id);
+    advance(player, 60);
+    expect(def).toMatchObject(at);
   });
 });
